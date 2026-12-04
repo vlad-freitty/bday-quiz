@@ -58,6 +58,13 @@ alter table answers enable row level security;
 drop policy if exists "public read state" on game_state;
 create policy "public read state" on game_state for select to anon, authenticated using (true);
 
+-- Доступ до Data API (потрібно, коли в Supabase вимкнено «Automatically expose new tables»).
+-- Сервер (service_role) бачить усе, гості (anon) лише читають публічний стан гри.
+grant usage on schema public to anon, authenticated, service_role;
+grant all on quizzes, games, game_state, players, answers to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant select on game_state to anon, authenticated;
+
 -- Realtime для game_state
 do $$
 begin
@@ -73,3 +80,5 @@ end $$;
 insert into storage.buckets (id, name, public)
 values ('images', 'images', true)
 on conflict (id) do update set public = true;
+
+notify pgrst, 'reload schema';
