@@ -15,6 +15,8 @@ export type QuizSlide = Scoring & {
   options: Media[];
   correct: number[];
   multiple: boolean;
+  /** show options to guests in a random order (default on) */
+  randomize?: boolean;
 };
 
 export type PairsSlide = Scoring & {

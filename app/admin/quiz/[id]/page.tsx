@@ -521,7 +521,18 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
       </label>
       <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
       <div className="stack" style={{ gap: 8 }}>
-        <Label>Варіанти · познач усі, що зараховуються · фото через іконку</Label>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <Label>Варіанти · познач усі, що зараховуються · фото через іконку</Label>
+          <div className="spacer" />
+          <label className={`row body-5 ${styles.toggle}`} style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={s.randomize !== false}
+              onChange={(e) => onChange({ ...s, randomize: e.target.checked })}
+            />
+            Перемішувати варіанти
+          </label>
+        </div>
         {s.options.map((o, i) => {
           const on = s.correct.includes(i);
           return (
@@ -566,6 +577,7 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
         )}
         <p className="body-6 muted">
           Гість обирає один варіант. Якщо правильних кілька, зараховується будь-який з позначених: можна позначити 2, 3 або всі.
+          Порядок варіантів перемішується на кожен запуск гри, тож гості не бачать їх так, як ти завантажив.
         </p>
       </div>
     </div>
@@ -615,7 +627,7 @@ function PairsEditor({ s, onChange }: { s: PairsSlide; onChange: (s: PairsSlide)
           </button>
         )}
       </div>
-      <p className="body-6 muted">Бали діляться пропорційно: 3 з 4 правильних пар дають 75% від бала за швидкість.</p>
+      <p className="body-6 muted">Обидві колонки перемішуються на кожен запуск гри. Бали діляться пропорційно: 3 з 4 правильних пар дають 75% від бала за швидкість.</p>
     </div>
   );
 }

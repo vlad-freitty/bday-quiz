@@ -1,6 +1,8 @@
 import type { GameSlide, LeaderRow, Media, PublicSlide, Reveal, Scoring, Slide } from './types';
 
 export const GRACE_MS = 1500;
+/** 3-2-1 on screen before each question opens. */
+export const COUNTDOWN_MS = 3000;
 export const DEFAULT_SCORING: Scoring = { time: 20, maxPoints: 1000, minPoints: 500 };
 export const LIMITS = { minTime: 5, maxTime: 600, maxPoints: 10000 };
 
@@ -38,6 +40,7 @@ export function normalizeSlide(raw: Slide): Slide {
       correct,
       // guests always pick one option; any option marked right counts
       multiple: false,
+      randomize: r.randomize !== false,
     };
   }
   return {
@@ -47,8 +50,33 @@ export function normalizeSlide(raw: Slide): Slide {
   };
 }
 
+/** Random permutation; may leave items in place (unlike shuffleIndices). */
+function permutation(n: number): number[] {
+  const a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Freezes the order guests will see: quiz options and both pair columns are mixed once per game. */
 export function snapshotSlides(slides: Slide[]): GameSlide[] {
-  return slides.map((s) => (s.type === 'pairs' ? { ...s, shuffle: shuffleIndices(s.pairs.length) } : { ...s }));
+  return slides.map((s) => {
+    if (s.type === 'quiz' && s.randomize !== false && s.options.length > 1) {
+      const order = permutation(s.options.length);
+      return {
+        ...s,
+        options: order.map((i) => s.options[i]),
+        correct: s.correct.map((c) => order.indexOf(c)).sort((a, b) => a - b),
+      };
+    }
+    if (s.type === 'pairs') {
+      const pairs = permutation(s.pairs.length).map((i) => s.pairs[i]);
+      return { ...s, pairs, shuffle: shuffleIndices(pairs.length) };
+    }
+    return { ...s };
+  });
 }
 
 export function publicSlide(s: GameSlide): PublicSlide {
@@ -184,6 +212,7 @@ export function blankSlide(type: Slide['type'], scoring: Partial<Scoring> = {}):
       options: [empty(), empty(), empty(), empty()],
       correct: [0],
       multiple: false,
+      randomize: true,
       ...DEFAULT_SCORING,
       ...scoring,
     };

@@ -1,6 +1,6 @@
 import 'server-only';
 import { db } from './supabase-server';
-import { buildLeaderboard, buildReveal, publicSlide } from './game';
+import { buildLeaderboard, buildReveal, COUNTDOWN_MS, publicSlide } from './game';
 import type { GameSlide, PublicState } from './types';
 
 export type GameRow = { id: string; code: string; quiz_id: string | null; slides: GameSlide[] };
@@ -54,8 +54,9 @@ async function goTo(game: GameRow, state: PublicState, index: number): Promise<P
     index,
     slide: publicSlide(s),
     reveal: null,
-    startedAt: now,
-    endsAt: now + s.time * 1000,
+    // answers open after the 3-2-1 countdown
+    startedAt: now + COUNTDOWN_MS,
+    endsAt: now + COUNTDOWN_MS + s.time * 1000,
   };
 }
 

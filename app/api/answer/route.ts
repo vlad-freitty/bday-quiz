@@ -28,6 +28,7 @@ export async function POST(req: Request) {
     const { game, state } = loaded;
     if (state.phase !== 'question' || state.index !== body.index || !state.startedAt || !state.endsAt)
       return fail('Час на відповідь вийшов', 409);
+    if (now < state.startedAt - 500) return fail('Питання ще не відкрилось', 409);
     if (now > state.endsAt + GRACE_MS) return fail('Час на відповідь вийшов', 409);
     const slide = game.slides[body.index];
     if (!slide || slide.type === 'info') return fail('На цей слайд не відповідають', 409);

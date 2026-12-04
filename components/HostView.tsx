@@ -17,6 +17,9 @@ type Props = { data: HostData; now: number; joinUrl: string; qrSvg: string; onSt
 
 export function HostView({ data, now, joinUrl, qrSvg, onStart }: Props) {
   const { state } = data;
+  const counting = state.phase === 'question' && !!state.startedAt && now < state.startedAt;
+  // a new key on every slide change replays the enter animation
+  const stageKey = `${state.phase === 'reveal' ? 'question' : state.phase}-${state.index}-${counting ? 'c' : ''}`;
   return (
     <div className={s.screen}>
       {state.phase !== 'lobby' && state.phase !== 'end' && (
@@ -30,11 +33,48 @@ export function HostView({ data, now, joinUrl, qrSvg, onStart }: Props) {
           )}
         </div>
       )}
-      {state.phase === 'lobby' && <Lobby data={data} joinUrl={joinUrl} qrSvg={qrSvg} onStart={onStart} />}
-      {(state.phase === 'question' || state.phase === 'reveal') && <Question data={data} now={now} />}
-      {state.phase === 'info' && state.slide?.type === 'info' && <InfoSlideView slide={state.slide} />}
-      {state.phase === 'leaderboard' && <Leaderboard rows={state.leaderboard} />}
-      {state.phase === 'end' && <Podium rows={state.leaderboard} />}
+      <div key={stageKey} className={s.stage}>
+        {state.phase === 'lobby' && <Lobby data={data} joinUrl={joinUrl} qrSvg={qrSvg} onStart={onStart} />}
+        {counting && state.startedAt && <Countdown state={state} now={now} startedAt={state.startedAt} />}
+        {!counting && (state.phase === 'question' || state.phase === 'reveal') && <Question data={data} now={now} />}
+        {state.phase === 'info' && state.slide?.type === 'info' && <InfoSlideView slide={state.slide} />}
+        {state.phase === 'leaderboard' && <Leaderboard rows={state.leaderboard} />}
+        {state.phase === 'end' && <Podium rows={state.leaderboard} />}
+      </div>
+    </div>
+  );
+}
+
+function Countdown({ state, now, startedAt }: { state: PublicState; now: number; startedAt: number }) {
+  const left = Math.max(0, startedAt - now);
+  const sec = Math.max(1, Math.ceil(left / 1000));
+  const frac = left / 3000;
+  const r = 44;
+  const c = 2 * Math.PI * r;
+  const quizN = state.index + 1;
+  return (
+    <div className={s.countdown}>
+      <p className="heading-4 muted">
+        Питання {quizN} з {state.total}
+      </p>
+      <div className={s.countRing}>
+        <svg viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r={r} className={s.countTrack} />
+          <circle
+            cx="50"
+            cy="50"
+            r={r}
+            className={s.countBar}
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - Math.min(1, frac))}
+            transform="rotate(-90 50 50)"
+          />
+        </svg>
+        <span key={sec} className={`display-1 tabular ${s.countNum}`}>
+          {sec}
+        </span>
+      </div>
+      <p className="heading-2">Дивись на телефон</p>
     </div>
   );
 }
@@ -283,12 +323,12 @@ function Pairs({ slide, state, media }: { slide: Extract<PublicSlide, { type: 'p
     <div className={s.pairsGrid}>
       <div className={s.pairCol}>
         {slide.left.map((l, i) => (
-          <Tile key={i} m={l} className={`${s.pairLeft} c${i % 6} rise`} textClass="heading-4" style={{ animationDelay: `${i * 60}ms` }} />
+          <Tile key={i} m={l} badge={String(i + 1)} className={`${s.pairLeft} c${i % 6} rise`} textClass="heading-4" style={{ animationDelay: `${i * 60}ms` }} />
         ))}
       </div>
       <div className={s.pairCol}>
         {slide.right.map((r, i) => (
-          <Tile key={i} m={r} className="rise" textClass="heading-4" style={{ animationDelay: `${(i + 2) * 60}ms` }} />
+          <Tile key={i} m={r} badge={LETTERS[i] ?? String(i + 1)} className="rise" textClass="heading-4" style={{ animationDelay: `${(i + 2) * 60}ms` }} />
         ))}
       </div>
     </div>

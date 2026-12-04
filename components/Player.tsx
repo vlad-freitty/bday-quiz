@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Check, CheckCircle, Eye, HourglassMedium, Trophy, XCircle } from '@phosphor-icons/react';
+import { CaretDown, CheckCircle, Eye, HourglassMedium, Trophy, X, XCircle } from '@phosphor-icons/react';
 import { api } from '@/lib/client';
 import { browserDb } from '@/lib/supabase-browser';
 import { LETTERS, useServerNow } from '@/lib/hooks';
@@ -243,6 +243,12 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
 
       {state.phase === 'question' && slide && slide.type !== 'info' && (
         <>
+          {state.startedAt && now < state.startedAt ? (
+            <Center icon={<span className={`display-2 tabular gold ${s.phoneCount}`} key={Math.ceil((state.startedAt - now) / 1000)}>{Math.max(1, Math.ceil((state.startedAt - now) / 1000))}</span>} title="Приготуйся">
+              Питання {state.index + 1} з {state.total}
+            </Center>
+          ) : (
+          <>
           <TimeBar startedAt={state.startedAt} endsAt={state.endsAt} now={now} />
           {answered ? (
             <Center icon={<CheckCircle size={56} weight="duotone" className="gold" />} title="Відповідь прийнята">
@@ -254,6 +260,8 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
             <PairsAnswer key={state.index + ':' + state.rev} slide={slide} onSubmit={(m) => send(state.index, m)} />
           )}
           {sendError && !answered && <p className="body-6 error">{sendError}</p>}
+          </>
+          )}
         </>
       )}
 
@@ -340,46 +348,46 @@ function TileBody({ m, badge }: { m: Media; badge?: React.ReactNode }) {
 }
 
 export function QuizAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, { type: 'quiz' }>; onSubmit: (a: number | number[]) => void }) {
-  const [picked, setPicked] = useState<number[]>([]);
-  const media = slide.options.some((o) => o.image);
-
-  function tap(i: number) {
-    if (!slide.multiple) return onSubmit(i);
-    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
-  }
-
+  const [pick, setPick] = useState<number | null>(null);
   return (
     <section className={s.answerBlock}>
       <QuestionHead question={slide.question} image={slide.image} />
-      {slide.multiple && <p className="caption-1 gold">Обери всі правильні варіанти. Їх {slide.picks}.</p>}
-      <div className={media ? s.optGrid : s.opts}>
+      <p className="caption-1 muted">Обери один варіант і натисни «Відправити». Лупа відкриває фото.</p>
+      <div className={s.choiceList} role="radiogroup">
         {slide.options.map((o, i) => {
-          const on = picked.includes(i);
+          const on = pick === i;
           return (
             <button
               key={i}
-              className={`${s.opt} ${media ? s.optMedia : ''} c${i} ${slide.multiple && picked.length && !on ? s.optOff : ''} ${on ? s.optOn : ''} rise`}
+              role="radio"
+              aria-checked={on}
+              className={`${s.choice} c${i} ${on ? s.choiceOn : ''} rise`}
               style={{ animationDelay: `${i * 50}ms` }}
-              aria-pressed={slide.multiple ? on : undefined}
-              onClick={() => tap(i)}
+              onClick={() => setPick(i)}
             >
-              <TileBody
-                m={o}
-                badge={
-                  <span className={`${s.optLetter} body-1`}>
-                    {on ? <Check size={18} weight="bold" /> : LETTERS[i]}
+              <span className={s.radio} aria-hidden>
+                {on && <span className={s.radioDot} />}
+              </span>
+              <span className={`${s.choiceLetter} body-1`}>{LETTERS[i]}</span>
+              <span className={s.choiceBody}>
+                {o.image && (
+                  <span className={s.choiceImg}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={o.image} alt={o.text} />
+                    <ZoomButton src={o.image} />
                   </span>
-                }
-              />
+                )}
+                {o.text && <span className="title-2">{o.text}</span>}
+              </span>
             </button>
           );
         })}
       </div>
-      {slide.multiple && (
-        <button className="btn btn-primary btn-lg button-lg" disabled={!picked.length} onClick={() => onSubmit([...picked].sort((a, b) => a - b))}>
-          {picked.length ? `Відправити (${picked.length})` : 'Обери варіанти'}
+      <div className={s.submitBar}>
+        <button className="btn btn-primary btn-lg button-lg" disabled={pick === null} onClick={() => pick !== null && onSubmit(pick)}>
+          {pick === null ? 'Обери варіант' : `Відправити ${LETTERS[pick]}`}
         </button>
-      )}
+      </div>
     </section>
   );
 }
@@ -387,37 +395,18 @@ export function QuizAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, { 
 export function PairsAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, { type: 'pairs' }>; onSubmit: (m: number[]) => void }) {
   const n = slide.left.length;
   const [match, setMatch] = useState<(number | null)[]>(() => Array(n).fill(null));
-  const [selLeft, setSelLeft] = useState<number | null>(0);
-  const [selRight, setSelRight] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
   const owner = useMemo(() => {
     const o: (number | null)[] = Array(n).fill(null);
     match.forEach((r, l) => r !== null && (o[r] = l));
     return o;
   }, [match, n]);
 
-  function link(l: number, r: number) {
-    const next = match.map((x) => (x === r ? null : x));
+  function choose(l: number, r: number | null) {
+    const next = match.map((x) => (r !== null && x === r ? null : x));
     next[l] = r;
     setMatch(next);
-    setSelRight(null);
-    const free = next.findIndex((x, i) => x === null && i !== l);
-    setSelLeft(free >= 0 ? free : null);
-  }
-
-  function tapLeft(l: number) {
-    if (selRight !== null) return link(l, selRight);
-    if (match[l] !== null && selLeft === l) {
-      const next = [...match];
-      next[l] = null;
-      setMatch(next);
-      return;
-    }
-    setSelLeft(l);
-  }
-
-  function tapRight(r: number) {
-    if (selLeft !== null) return link(selLeft, r);
-    setSelRight(r);
+    setOpen(null);
   }
 
   const done = match.every((x) => x !== null);
@@ -425,37 +414,95 @@ export function PairsAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, {
   return (
     <section className={s.answerBlock}>
       <QuestionHead question={slide.question} image={slide.image} />
-      <p className="caption-1 muted">Торкнись зліва, потім справа. Щоб розʼєднати, торкнись ще раз. Лупа відкриває фото.</p>
-      <div className={s.pairs}>
-        <div className={s.pairCol}>
-          {slide.left.map((l, i) => (
-            <button
-              key={i}
-              className={`${s.pairBtn} c${i % 6} ${s.pairLeft} ${selLeft === i ? s.pairSel : ''} ${match[i] !== null ? s.pairDone : ''}`}
-              onClick={() => tapLeft(i)}
-            >
-              <TileBody m={l} badge={<span className={`${s.badge} caption-3`}>{i + 1}</span>} />
-            </button>
-          ))}
-        </div>
-        <div className={s.pairCol}>
-          {slide.right.map((r, i) => {
-            const o = owner[i];
-            return (
-              <button
-                key={i}
-                className={`${s.pairBtn} ${o !== null ? `c${o % 6} ${s.pairDone}` : ''} ${selRight === i ? s.pairSel : ''}`}
-                onClick={() => tapRight(i)}
-              >
-                <TileBody m={r} badge={o !== null ? <span className={`${s.badge} caption-3`}>{o + 1}</span> : undefined} />
+      <p className="caption-1 muted">До кожного номера обери пару з букв. Лупа відкриває фото.</p>
+      <div className={s.matchList}>
+        {slide.left.map((l, i) => {
+          const r = match[i];
+          const chosen = r !== null ? slide.right[r] : null;
+          return (
+            <div key={i} className={`${s.matchRow} c${i % 6} rise`} style={{ animationDelay: `${i * 50}ms` }}>
+              <span className={`${s.matchTab} title-2`}>{i + 1}</span>
+              <div className={s.matchLeft}>
+                {l.image && (
+                  <span className={s.choiceImg}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={l.image} alt={l.text} />
+                    <ZoomButton src={l.image} />
+                  </span>
+                )}
+                {l.text && <span className="body-5">{l.text}</span>}
+              </div>
+              <button className={`${s.matchPick} ${chosen ? s.matchPicked : ''}`} onClick={() => setOpen(i)}>
+                {chosen && r !== null ? (
+                  <>
+                    <span className={`${s.letterBadge} body-1`}>{LETTERS[r]}</span>
+                    {chosen.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={chosen.image} alt={chosen.text} />
+                    ) : (
+                      <span className="body-5">{chosen.text}</span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="body-5">Обрати пару</span>
+                    <CaretDown size={16} weight="bold" />
+                  </>
+                )}
               </button>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })}
       </div>
-      <button className="btn btn-primary btn-lg button-lg" disabled={!done} onClick={() => onSubmit(match as number[])}>
-        {done ? 'Відправити' : `З'єднано ${match.filter((x) => x !== null).length} з ${n}`}
-      </button>
+      <div className={s.submitBar}>
+        <button className="btn btn-primary btn-lg button-lg" disabled={!done} onClick={() => onSubmit(match as number[])}>
+          {done ? 'Відправити' : `Обрано ${match.filter((x) => x !== null).length} з ${n}`}
+        </button>
+      </div>
+
+      {open !== null && (
+        <div className={s.sheetBackdrop} onClick={() => setOpen(null)}>
+          <div className={s.sheet} role="dialog" aria-modal="true" aria-label={`Пара до ${open + 1}`} onClick={(e) => e.stopPropagation()}>
+            <div className="row">
+              <span className={`${s.sheetTab} c${open % 6} title-2`}>
+                {open + 1}
+              </span>
+              <h2 className="heading-6">Що пасує до {open + 1}?</h2>
+              <div className="spacer" />
+              <button className="btn btn-ghost button-sm" onClick={() => setOpen(null)} aria-label="Закрити">
+                <X size={20} />
+              </button>
+            </div>
+            <div className={s.sheetGrid}>
+              {slide.right.map((r, j) => {
+                const by = owner[j];
+                const mine = by === open;
+                return (
+                  <button key={j} className={`${s.sheetItem} ${mine ? s.sheetMine : ''}`} onClick={() => choose(open, j)}>
+                    {r.image && (
+                      <span className={s.choiceImg}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={r.image} alt={r.text} />
+                        <ZoomButton src={r.image} />
+                      </span>
+                    )}
+                    <span className="row" style={{ gap: 8 }}>
+                      <span className={`${s.letterBadge} body-1`}>{LETTERS[j]}</span>
+                      {r.text && <span className="body-5">{r.text}</span>}
+                    </span>
+                    {by !== null && !mine && <span className="caption-4 muted">зараз у парі з {by + 1}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            {match[open] !== null && (
+              <button className="btn button-md" onClick={() => choose(open, null)}>
+                Прибрати пару
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
