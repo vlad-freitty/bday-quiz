@@ -8,6 +8,7 @@ import { browserDb } from '@/lib/supabase-browser';
 import { LETTERS, useServerNow } from '@/lib/hooks';
 import type { Media, PublicSlide, PublicState } from '@/lib/types';
 import { LightboxProvider, useZoom, ZoomButton } from './Lightbox';
+import { ThemeToggle } from './ThemeToggle';
 import s from './player.module.css';
 
 type Session = { gameId: string; playerId: string; token: string; name: string };
@@ -225,6 +226,7 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
           </span>
         )}
         <span className={`body-1 tabular ${s.score}`}>{me?.score ?? 0}</span>
+        <ThemeToggle />
       </header>
 
       {state.phase === 'lobby' && (

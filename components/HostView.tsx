@@ -133,7 +133,7 @@ function Question({ data, now }: { data: HostData; now: number }) {
   const revealed = state.phase === 'reveal';
   const rv = state.reveal;
   const mediaOptions = slide.type === 'quiz' ? slide.options.some((o) => o.image) : [...slide.left, ...slide.right].some((o) => o.image);
-  const sideImage = slide.image && !mediaOptions;
+  const sideImage = slide.image && !mediaOptions && !(revealed && slide.type === 'quiz');
   return (
     <div className={s.question}>
       <div className={s.qHead}>
@@ -171,30 +171,56 @@ function Question({ data, now }: { data: HostData; now: number }) {
 function QuizOptions({ slide, state, media }: { slide: Extract<PublicSlide, { type: 'quiz' }>; state: PublicState; media: boolean }) {
   const revealed = state.phase === 'reveal';
   const rv = state.reveal?.type === 'quiz' ? state.reveal : null;
-  const max = rv ? Math.max(1, ...rv.counts) : 1;
-  const cols = media ? Math.min(slide.options.length, slide.options.length > 4 ? 3 : 4) : slide.options.length > 4 ? 3 : 2;
-  return (
-    <div className={`${s.options} ${media ? s.optionsMedia : ''}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, ['--imgH' as string]: slide.options.length > cols ? '20vh' : '36vh' }}>
+  const n = slide.options.length;
+  const cols = media ? Math.min(n, n > 4 ? 3 : 4) : revealed ? (n <= 4 ? n : 3) : n > 4 ? 3 : 2;
+  const grid = (
+    <div
+      className={`${s.options} ${media ? s.optionsMedia : ''}`}
+      style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, ['--imgH' as string]: n > cols ? '20vh' : '36vh' }}
+    >
       {slide.options.map((o, i) => {
         const isRight = rv?.correct.includes(i) ?? false;
-        const count = rv?.counts[i] ?? 0;
         return (
           <div
             key={i}
             className={`${s.option} c${i} ${o.image ? s.optionImg : ''} ${revealed ? (isRight ? s.optRight : s.optWrong) : ''} rise`}
             style={{ animationDelay: `${i * 60}ms` }}
           >
-            <Tile m={o} badge={LETTERS[i]} className={s.optTile} textClass={o.text.length > 40 ? 'heading-5' : 'heading-4'} />
-            {revealed && (
-              <span className={s.optCount}>
-                {isRight ? <Check size={32} weight="bold" /> : <X size={28} weight="bold" />}
-                <span className="heading-4 tabular">{count}</span>
+            {revealed && isRight && (
+              <span className={`${s.rightBadge} heading-6 pop`}>
+                <Check size={24} weight="bold" /> Правильно
               </span>
             )}
-            {revealed && <span className={s.optBar} style={{ transform: `scaleX(${count / max})` }} />}
+            <Tile m={o} badge={LETTERS[i]} className={s.optTile} textClass={o.text.length > 40 ? 'heading-5' : 'heading-4'} />
           </div>
         );
       })}
+    </div>
+  );
+  if (!revealed || !rv) return grid;
+  const max = Math.max(1, ...rv.counts);
+  return (
+    <div className={s.reveal}>
+      {grid}
+      <div className={s.chart} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} aria-label="Скільки людей обрали кожен варіант">
+        {slide.options.map((o, i) => {
+          const isRight = rv.correct.includes(i);
+          const count = rv.counts[i] ?? 0;
+          return (
+            <div key={i} className={s.barCol}>
+              <span className={`heading-3 tabular ${isRight ? s.countRight : ''}`}>{count}</span>
+              <div
+                className={`${s.bar} ${isRight ? s.barRight : ''}`}
+                style={{ height: `${Math.max(2, (count / max) * 100)}%`, animationDelay: `${300 + i * 80}ms` }}
+              />
+              <span className={s.barLabel}>
+                <span className={`${s.tileBadge} c${i} heading-6`}>{LETTERS[i]}</span>
+                {o.text && <span className="heading-6">{o.text}</span>}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

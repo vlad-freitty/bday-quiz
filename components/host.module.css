@@ -35,31 +35,49 @@
 .options { display: grid; gap: 1.5rem; --imgH: 36vh; }
 .withImage .options { grid-template-columns: 1fr !important; gap: 1rem; }
 .option {
-  position: relative; overflow: hidden; display: flex; align-items: center; gap: 1.5rem;
+  position: relative; display: flex; align-items: center; gap: 1.5rem;
   padding: 1.5rem 2rem; border-radius: 1.5rem; background: var(--c); color: #181818; min-height: 9rem;
-  transition: filter 500ms var(--ease), transform 500ms var(--ease);
+  border: 0.375rem solid transparent;
+  transition: filter 500ms var(--ease), transform 500ms var(--ease), opacity 500ms var(--ease);
 }
 .optionImg { padding: 0.75rem; align-items: stretch; }
-.optTile { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; }
-.optTile .tileBadge { background: rgba(24, 24, 24, 0.18); color: inherit; }
+.option .optTile { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: #181818; }
+.option .optTile .tileBadge { background: rgba(24, 24, 24, 0.18); color: #181818; }
 .optionImg .optTile img { height: var(--imgH); border-radius: 1rem; }
-.optCount { display: flex; align-items: center; gap: 0.5rem; position: relative; z-index: 1; }
-.optionImg .optCount {
-  position: absolute; top: 1.25rem; right: 1.25rem; padding: 0.5rem 1rem; border-radius: 1rem; background: var(--c);
+.optWrong { filter: grayscale(0.85); opacity: 0.35; }
+.optRight {
+  transform: scale(1.03); border-color: var(--good);
+  box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--good) 35%, transparent), 0 1rem 3rem color-mix(in srgb, var(--good) 45%, transparent);
 }
-.optBar {
-  position: absolute; left: 0; bottom: 0; height: 0.5rem; width: 100%; background: rgba(24, 24, 24, 0.35);
-  transform-origin: left; transition: transform 800ms var(--ease);
+.rightBadge {
+  position: absolute; top: -1.25rem; right: 1.5rem; z-index: 2; display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.25rem 1rem; border-radius: 9999px; background: var(--good); color: #0d2a19;
 }
-.optWrong { filter: saturate(0.25) brightness(0.45); }
-.optRight { transform: scale(1.02); box-shadow: 0 0 0 0.25rem #fff; }
+
+/* Answer distribution */
+.reveal { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2.5rem; justify-content: center; }
+.reveal .option { min-height: 6rem; padding: 1rem 1.5rem; }
+.reveal .optionImg { padding: 0.5rem; }
+.reveal .optionImg .optTile img { height: 16vh; }
+.chart { display: grid; gap: 1.5rem; height: 30vh; align-items: end; }
+.barCol { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.bar {
+  width: 70%; min-height: 0.5rem; border-radius: 1rem 1rem 0.25rem 0.25rem; background: var(--bar-off);
+  transform-origin: bottom; animation: grow-up 900ms var(--ease) both;
+}
+.barRight { background: var(--good); }
+.barLabel { display: flex; align-items: center; gap: 0.75rem; max-width: 100%; }
+.barLabel > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes grow-up { from { transform: scaleY(0); } to { transform: none; } }
+
+.autoBar { position: fixed; left: 0; bottom: 0; height: 0.375rem; width: 100%; background: var(--gold); transform-origin: left; transition: transform 200ms linear; }
 
 .tile {
   display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; padding: 1.25rem 1.5rem; border-radius: 1rem;
   background: var(--surface-2); border: 1px solid var(--line);
 }
 .tileImg { padding: 0.5rem; }
-.tileImg img { width: 100%; height: 22vh; object-fit: contain; background: #111; border-radius: 0.75rem; cursor: zoom-in; }
+.tileImg img { width: 100%; height: 22vh; object-fit: contain; background: var(--img-bg); border-radius: 0.75rem; cursor: zoom-in; }
 .tileText { display: flex; align-items: center; gap: 1rem; min-width: 0; overflow-wrap: anywhere; }
 .tileImg .tileText { padding: 0 0.5rem 0.25rem; }
 .tileBadge {
@@ -75,7 +93,7 @@
 .pairStack { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
 .pairStack > .tile { width: 100%; }
 .pairStack .tileImg img { height: 19vh; }
-.pairSolved { border-color: var(--good); }
+.pairSolved { border-color: var(--good); border-width: 0.25rem; }
 .pairPct { text-align: right; }
 
 /* Info */
@@ -112,7 +130,7 @@
 /* Controls */
 .controls {
   z-index: 10; position: fixed; right: 2rem; bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.5rem; border-radius: 1.25rem; background: rgba(31, 31, 31, 0.85); backdrop-filter: blur(12px);
+  padding: 0.5rem; border-radius: 1.25rem; background: var(--glass); backdrop-filter: blur(12px);
   border: 1px solid var(--line); opacity: 0.6; transition: opacity 300ms var(--ease);
 }
 .controls:hover, .controls:focus-within { opacity: 1; }
@@ -120,3 +138,6 @@
 .hint { position: fixed; left: 2rem; bottom: 1.5rem; }
 
 .startBtn { align-self: flex-start; gap: 1rem; padding: 1.25rem 2.5rem; border-radius: 1.5rem; }
+.countRight { color: var(--good); }
+.bar { flex: 0 1 auto; }
+.barCol .bar { max-height: calc(100% - 6rem); }

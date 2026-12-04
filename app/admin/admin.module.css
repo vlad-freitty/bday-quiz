@@ -13,7 +13,7 @@
 .editor { max-width: 1280px; margin: 0 auto; padding: 16px 24px 64px; display: flex; flex-direction: column; gap: 16px; }
 .titleInput { max-width: 480px; background: transparent; border-color: transparent; }
 .titleInput:hover { border-color: var(--line); }
-.bannerError { padding: 8px 12px; border-radius: 12px; background: #2a1718; }
+.bannerError { padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .cols { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; }
 @media (max-width: 800px) { .cols { grid-template-columns: 1fr; } }
 
@@ -33,7 +33,7 @@
 
 .main { min-width: 0; }
 .slideCard { padding: 24px; display: flex; flex-direction: column; gap: 24px; }
-.typeTag { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); color: var(--gold); }
+.typeTag { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); color: var(--gold-text); }
 .problem { display: flex; align-items: center; gap: 8px; color: var(--c2); }
 
 .correctBtn {

@@ -66,6 +66,7 @@ async function reveal(game: GameRow, state: PublicState): Promise<PublicState> {
     ...state,
     phase: 'reveal',
     endsAt: Math.min(state.endsAt ?? Date.now(), Date.now()),
+    revealedAt: Date.now(),
     reveal: buildReveal(s, state.index, answers),
     leaderboard: buildLeaderboard(players, answers, state.index),
   };
@@ -82,7 +83,8 @@ export async function applyAction(game: GameRow, state: PublicState, action: Hos
     case 'next':
       if (state.phase === 'lobby') return goTo(game, state, 0);
       if (state.phase === 'question') return reveal(game, state);
-      if (state.phase === 'reveal') return { ...state, phase: 'leaderboard' };
+      // no leaderboard between questions: the table shows only at the end
+      if (state.phase === 'reveal') return goTo(game, state, state.index + 1);
       if (state.phase === 'leaderboard' || state.phase === 'info') return goTo(game, state, state.index + 1);
       return null;
     case 'skip':

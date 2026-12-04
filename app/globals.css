@@ -15,7 +15,26 @@
   --c4: #9b7bff;
   --c5: #ff6fb5;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --gold-text: #ffc53d;
+  --glass: rgba(31, 31, 31, 0.85);
+  --img-bg: #111111;
+  --bar-off: #4a4a4a;
   color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #ececec;
+  --line: #d9d9d4;
+  --text: #181818;
+  --muted: #666666;
+  --good: #17a95b;
+  --gold-text: #a86b00;
+  --glass: rgba(255, 255, 255, 0.88);
+  --img-bg: #e9e9e5;
+  --bar-off: #c9c9c4;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -55,7 +74,7 @@ html.host body { overflow: hidden; }
 .caption-3 { font-size: 0.75rem; line-height: 1rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .caption-4 { font-size: 0.75rem; line-height: 1rem; font-weight: 500; }
 .muted { color: var(--muted); }
-.gold { color: var(--gold); }
+.gold { color: var(--gold-text); }
 .tabular { font-variant-numeric: tabular-nums; }
 
 /* Buttons */
@@ -73,7 +92,7 @@ html.host body { overflow: hidden; }
 .btn-primary:hover { background: #ffd56e; }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-ghost:hover { background: var(--surface-2); }
-.btn-danger:hover { background: #3a1d1e; color: #ff8a8d; }
+.btn-danger:hover { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
 .btn-lg { padding: 12px 24px; border-radius: 16px; }
 
 .field {
@@ -85,7 +104,7 @@ textarea.field { resize: vertical; min-height: 80px; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
 
-.error { color: #ff8a8d; }
+.error { color: var(--bad); }
 
 .row { display: flex; align-items: center; gap: 12px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }

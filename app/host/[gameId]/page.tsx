@@ -4,15 +4,19 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
-import { ArrowClockwise, ArrowRight, CornersOut, FastForward, House, StopCircle } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowRight, CornersOut, House, Pause, Play, StopCircle } from '@phosphor-icons/react';
 import { api } from '@/lib/client';
 import { useServerNow } from '@/lib/hooks';
 import { HostView, type HostData } from '@/components/HostView';
 import { LightboxProvider } from '@/components/Lightbox';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import type { PublicState } from '@/lib/types';
 import s from '@/components/host.module.css';
 
 type Action = 'start' | 'next' | 'skip' | 'reveal' | 'end' | 'restart-question';
+
+/** How long the right answer and the chart stay on screen before the next slide. */
+const REVEAL_MS = 8000;
 
 export default function HostPage({ params }: { params: Promise<{ gameId: string }> }) {
   const { gameId } = use(params);
@@ -22,7 +26,9 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
   const [joinUrl, setJoinUrl] = useState('');
   const busy = useRef(false);
   const autoRevealed = useRef(-1);
-  const live = data?.state.phase === 'question';
+  const autoNext = useRef(-1);
+  const [paused, setPaused] = useState(false);
+  const live = data?.state.phase === 'question' || data?.state.phase === 'reveal';
   const { now } = useServerNow(true, live ? 100 : 500);
 
   useEffect(() => {
@@ -83,7 +89,22 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
     }
   }, [data, now, act]);
 
+  // After the answer is shown, move on by itself unless the host paused it.
+  useEffect(() => {
+    const st = data?.state;
+    if (!st || st.phase !== 'reveal' || paused) return;
+    const at = st.revealedAt ?? st.endsAt;
+    if (at && now >= at + REVEAL_MS && autoNext.current !== st.rev) {
+      autoNext.current = st.rev;
+      act('next');
+    }
+  }, [data, now, paused, act]);
+
   const phase = data?.state.phase;
+  useEffect(() => {
+    if (phase !== 'reveal') setPaused(false);
+  }, [phase]);
+
   useEffect(() => {
     if (phase !== 'end') return;
     const end = Date.now() + 4000;
@@ -126,9 +147,7 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
       ? 'Почати'
       : st.phase === 'question'
         ? 'Показати відповідь'
-        : st.phase === 'reveal'
-          ? 'Таблиця лідерів'
-          : isLast
+        : isLast
             ? 'Фінал'
             : 'Далі';
 
@@ -136,11 +155,18 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
     <LightboxProvider>
     <main>
       <HostView data={data} now={now} joinUrl={joinUrl} qrSvg={qrSvg} onStart={() => act('start')} />
+      {st.phase === 'reveal' && !paused && (st.revealedAt ?? st.endsAt) && (
+        <div
+          className={s.autoBar}
+          style={{ transform: `scaleX(${Math.max(0, 1 - (now - (st.revealedAt ?? st.endsAt ?? now)) / REVEAL_MS)})` }}
+        />
+      )}
       {error && <p className={`body-6 error ${s.hint}`}>{error}</p>}
       <nav className={s.controls} aria-label="Керування грою">
         <Link href="/admin" className="btn btn-ghost button-sm" aria-label="До адмінки">
           <House size={16} />
         </Link>
+        <ThemeToggle />
         <button className="btn btn-ghost button-sm" onClick={toggleFullscreen} aria-label="На весь екран (F)">
           <CornersOut size={16} />
         </button>
@@ -159,8 +185,8 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
           </button>
         )}
         {st.phase === 'reveal' && (
-          <button className="btn button-sm" onClick={() => act('skip')}>
-            <FastForward size={16} /> {isLast ? 'Фінал' : 'Без таблиці'}
+          <button className="btn button-sm" onClick={() => setPaused((p) => !p)}>
+            {paused ? <Play size={16} weight="fill" /> : <Pause size={16} weight="fill" />} {paused ? 'Продовжити' : 'Пауза'}
           </button>
         )}
         {st.phase !== 'end' && st.phase !== 'lobby' && (

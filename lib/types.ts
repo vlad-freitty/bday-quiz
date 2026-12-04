@@ -78,6 +78,7 @@ export type PublicState = {
   startedAt: number | null; // server ms
   endsAt: number | null; // server ms
   reveal: Reveal | null;
+  revealedAt?: number; // server ms when the answer was shown
   leaderboard: LeaderRow[];
 };
 

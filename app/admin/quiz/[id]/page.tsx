@@ -22,6 +22,7 @@ import {
 import { api, uploadImage } from '@/lib/client';
 import { blankSlide, LIMITS, newId, normalizeSlide, slideProblem } from '@/lib/game';
 import type { InfoSlide, Media, PairsSlide, Quiz, QuizSlide, Scoring, Slide } from '@/lib/types';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import styles from '../../admin.module.css';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
@@ -179,6 +180,7 @@ export default function EditQuiz({ params }: { params: Promise<{ id: string }> }
           {save === 'saved' ? 'Збережено' : save === 'saving' ? 'Зберігаю' : save === 'dirty' ? 'Є зміни' : 'Не збереглося'}
         </span>
         <div className="spacer" />
+        <ThemeToggle />
         <button className="btn btn-primary button-sm" onClick={start} disabled={starting || !slides?.length}>
           <Play size={16} weight="fill" /> {starting ? 'Запускаю' : 'Запустити гру'}
         </button>

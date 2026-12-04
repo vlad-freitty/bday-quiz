@@ -7,6 +7,7 @@ import { Cake, Copy, PencilSimple, Play, Plus, SignOut, Trash } from '@phosphor-
 import { api } from '@/lib/client';
 import type { Quiz } from '@/lib/types';
 import { plural } from '@/lib/format';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import styles from './admin.module.css';
 
 export default function AdminHome() {
@@ -79,6 +80,7 @@ export default function AdminHome() {
         <button className="btn btn-primary button-sm" onClick={() => create()} disabled={busy === 'new'}>
           <Plus size={16} weight="bold" /> Новий квіз
         </button>
+        <ThemeToggle />
         <button className="btn btn-ghost button-sm" onClick={logout} aria-label="Вийти">
           <SignOut size={16} />
         </button>
