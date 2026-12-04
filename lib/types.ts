@@ -1,20 +1,28 @@
-export type QuizSlide = {
+/** A choice or pair side: text, photo, or both. */
+export type Media = { text: string; image?: string };
+
+export type Scoring = {
+  time: number; // seconds
+  maxPoints: number; // for an instant right answer
+  minPoints: number; // for a right answer at the buzzer
+};
+
+export type QuizSlide = Scoring & {
   id: string;
   type: 'quiz';
   question: string;
   image?: string;
-  options: string[];
-  correct: number;
-  time: number; // seconds
+  options: Media[];
+  correct: number[];
+  multiple: boolean;
 };
 
-export type PairsSlide = {
+export type PairsSlide = Scoring & {
   id: string;
   type: 'pairs';
   question: string;
   image?: string;
-  pairs: { left: string; right: string }[];
-  time: number;
+  pairs: { left: Media; right: Media }[];
 };
 
 export type InfoSlide = {
@@ -32,12 +40,12 @@ export type GameSlide = Slide & { shuffle?: number[] };
 
 /** What phones and the big screen may see while a question is open. */
 export type PublicSlide =
-  | { type: 'quiz'; question: string; image?: string; options: string[]; time: number }
-  | { type: 'pairs'; question: string; image?: string; left: string[]; right: string[]; time: number }
+  | { type: 'quiz'; question: string; image?: string; options: Media[]; multiple: boolean; picks: number; time: number }
+  | { type: 'pairs'; question: string; image?: string; left: Media[]; right: Media[]; time: number }
   | { type: 'info'; title: string; text?: string; image?: string };
 
 export type Reveal =
-  | { type: 'quiz'; correct: number; counts: number[]; answered: number }
+  | { type: 'quiz'; correct: number[]; counts: number[]; answered: number }
   | {
       type: 'pairs';
       /** correctRight[leftIndex] = index in the shuffled right list */

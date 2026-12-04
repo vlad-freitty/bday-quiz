@@ -1,7 +1,8 @@
-import type { GameSlide, LeaderRow, PublicSlide, Reveal, Slide } from './types';
+import type { GameSlide, LeaderRow, Media, PublicSlide, Reveal, Scoring, Slide } from './types';
 
-export const MAX_POINTS = 1000;
 export const GRACE_MS = 1500;
+export const DEFAULT_SCORING: Scoring = { time: 20, maxPoints: 1000, minPoints: 500 };
+export const LIMITS = { minTime: 5, maxTime: 600, maxPoints: 10000 };
 
 export function shuffleIndices(n: number): number[] {
   const a = Array.from({ length: n }, (_, i) => i);
@@ -14,13 +15,52 @@ export function shuffleIndices(n: number): number[] {
   return a;
 }
 
+const media = (m: unknown): Media =>
+  typeof m === 'string' ? { text: m } : { text: String((m as Media)?.text ?? ''), image: (m as Media)?.image || undefined };
+
+const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+/** Upgrades slides saved by older versions (string options, single `correct`, no points). */
+export function normalizeSlide(raw: Slide): Slide {
+  const r = raw as unknown as Record<string, unknown>;
+  if (raw.type === 'info') return raw;
+  const scoring: Scoring = {
+    time: num(r.time, raw.type === 'pairs' ? 45 : DEFAULT_SCORING.time),
+    maxPoints: num(r.maxPoints, DEFAULT_SCORING.maxPoints),
+    minPoints: num(r.minPoints, DEFAULT_SCORING.minPoints),
+  };
+  if (raw.type === 'quiz') {
+    const correct = Array.isArray(r.correct) ? (r.correct as number[]) : typeof r.correct === 'number' ? [r.correct] : [0];
+    return {
+      ...raw,
+      ...scoring,
+      options: ((r.options as unknown[]) ?? []).map(media),
+      correct,
+      multiple: Boolean(r.multiple),
+    };
+  }
+  return {
+    ...raw,
+    ...scoring,
+    pairs: ((r.pairs as { left: unknown; right: unknown }[]) ?? []).map((p) => ({ left: media(p.left), right: media(p.right) })),
+  };
+}
+
 export function snapshotSlides(slides: Slide[]): GameSlide[] {
   return slides.map((s) => (s.type === 'pairs' ? { ...s, shuffle: shuffleIndices(s.pairs.length) } : { ...s }));
 }
 
 export function publicSlide(s: GameSlide): PublicSlide {
   if (s.type === 'quiz') {
-    return { type: 'quiz', question: s.question, image: s.image, options: s.options, time: s.time };
+    return {
+      type: 'quiz',
+      question: s.question,
+      image: s.image,
+      options: s.options,
+      multiple: s.multiple,
+      picks: s.correct.length,
+      time: s.time,
+    };
   }
   if (s.type === 'pairs') {
     const shuffle = s.shuffle ?? s.pairs.map((_, i) => i);
@@ -38,7 +78,16 @@ export function publicSlide(s: GameSlide): PublicSlide {
 
 /** Fraction 0..1 of the answer that is right. */
 export function scoreFraction(s: GameSlide, answer: unknown): number {
-  if (s.type === 'quiz') return answer === s.correct ? 1 : 0;
+  if (s.type === 'quiz') {
+    if (!s.multiple) return typeof answer === 'number' && s.correct.includes(answer) ? 1 : 0;
+    if (!Array.isArray(answer)) return 0;
+    const picked = new Set(answer.filter((x): x is number => typeof x === 'number'));
+    let hits = 0;
+    let misses = 0;
+    picked.forEach((i) => (s.correct.includes(i) ? hits++ : misses++));
+    // every wrong pick cancels a right one
+    return Math.max(0, (hits - misses) / s.correct.length);
+  }
   if (s.type === 'pairs') {
     if (!Array.isArray(answer)) return 0;
     const shuffle = s.shuffle ?? s.pairs.map((_, i) => i);
@@ -52,11 +101,13 @@ export function scoreFraction(s: GameSlide, answer: unknown): number {
   return 0;
 }
 
-/** Faster right answers earn more: 1000 at once, 500 at the buzzer. */
-export function points(fraction: number, elapsedMs: number, limitMs: number): number {
+/** Faster right answers earn more: maxPoints at once, minPoints at the buzzer. */
+export function points(fraction: number, elapsedMs: number, limitMs: number, sc: Pick<Scoring, 'maxPoints' | 'minPoints'>): number {
   if (fraction <= 0) return 0;
   const t = Math.min(Math.max(elapsedMs / limitMs, 0), 1);
-  return Math.round(fraction * MAX_POINTS * (1 - t / 2));
+  const max = Math.max(sc.maxPoints, sc.minPoints);
+  const min = Math.min(sc.maxPoints, sc.minPoints);
+  return Math.round(fraction * (max - (max - min) * t));
 }
 
 export function correctRight(s: GameSlide): number[] {
@@ -71,7 +122,10 @@ export function buildReveal(s: GameSlide, index: number, answers: AnswerRow[]): 
   const here = answers.filter((a) => a.slide_index === index);
   if (s.type === 'quiz') {
     const counts = s.options.map(() => 0);
-    for (const a of here) if (typeof a.answer === 'number' && counts[a.answer] !== undefined) counts[a.answer]++;
+    for (const a of here) {
+      const picks = Array.isArray(a.answer) ? a.answer : [a.answer];
+      for (const p of new Set(picks)) if (typeof p === 'number' && counts[p] !== undefined) counts[p]++;
+    }
     return { type: 'quiz', correct: s.correct, counts, answered: here.length };
   }
   if (s.type === 'pairs') {
@@ -118,43 +172,61 @@ export function newId(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-export function blankSlide(type: Slide['type']): Slide {
-  if (type === 'quiz') return { id: newId(), type, question: '', options: ['', '', '', ''], correct: 0, time: 20 };
+const empty = (): Media => ({ text: '' });
+
+export function blankSlide(type: Slide['type'], scoring: Partial<Scoring> = {}): Slide {
+  if (type === 'quiz')
+    return {
+      id: newId(),
+      type,
+      question: '',
+      options: [empty(), empty(), empty(), empty()],
+      correct: [0],
+      multiple: false,
+      ...DEFAULT_SCORING,
+      ...scoring,
+    };
   if (type === 'pairs')
     return {
       id: newId(),
       type,
       question: "З'єднайте пари",
       pairs: [
-        { left: '', right: '' },
-        { left: '', right: '' },
-        { left: '', right: '' },
+        { left: empty(), right: empty() },
+        { left: empty(), right: empty() },
+        { left: empty(), right: empty() },
       ],
+      ...DEFAULT_SCORING,
       time: 45,
+      ...scoring,
     };
   return { id: newId(), type: 'info', title: '', text: '' };
 }
 
+export const filled = (m: Media) => Boolean(m.text.trim() || m.image);
+
 /** Returns a problem description for the editor, or null if the slide is playable. */
 export function slideProblem(s: Slide): string | null {
+  if (s.type === 'info') return !s.title.trim() && !s.image ? 'Додай заголовок або картинку' : null;
+  if (!(s.time >= LIMITS.minTime && s.time <= LIMITS.maxTime)) return `Час від ${LIMITS.minTime} до ${LIMITS.maxTime} с`;
+  if (!(s.maxPoints >= 0 && s.maxPoints <= LIMITS.maxPoints)) return `Макс. бали від 0 до ${LIMITS.maxPoints}`;
+  if (!(s.minPoints >= 0 && s.minPoints <= s.maxPoints)) return 'Мін. бали мають бути від 0 до макс.';
   if (s.type === 'quiz') {
-    if (!s.question.trim()) return 'Немає тексту питання';
-    if (s.options.filter((o) => o.trim()).length < 2) return 'Потрібно хоча б 2 варіанти';
-    if (!s.options[s.correct]?.trim()) return 'Правильний варіант порожній';
+    if (!s.question.trim() && !s.image) return 'Немає питання';
+    if (s.options.filter(filled).length < 2) return 'Потрібно хоча б 2 варіанти';
+    if (!s.correct.length) return 'Познач правильну відповідь';
+    if (s.correct.some((i) => !s.options[i] || !filled(s.options[i]))) return 'Правильний варіант порожній';
     return null;
   }
-  if (s.type === 'pairs') {
-    if (s.pairs.length < 2) return 'Потрібно хоча б 2 пари';
-    if (s.pairs.some((p) => !p.left.trim() || !p.right.trim())) return 'Є порожня пара';
-    return null;
-  }
-  if (!s.title.trim() && !s.image) return 'Додай заголовок або картинку';
+  if (s.pairs.length < 2) return 'Потрібно хоча б 2 пари';
+  if (s.pairs.some((p) => !filled(p.left) || !filled(p.right))) return 'Є порожня пара';
   return null;
 }
 
-/** Drop empty quiz options while keeping the right answer pointing at the same text. */
+/** Drop empty quiz options while keeping the right answers pointing at the same choices. */
 export function cleanSlide(s: Slide): Slide {
   if (s.type !== 'quiz') return s;
-  const keep = s.options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o);
-  return { ...s, options: keep.map((x) => x.o), correct: Math.max(0, keep.findIndex((x) => x.i === s.correct)) };
+  const keep = s.options.map((o, i) => ({ o: { text: o.text.trim(), image: o.image }, i })).filter((x) => filled(x.o));
+  const correct = keep.map((x, j) => (s.correct.includes(x.i) ? j : -1)).filter((j) => j >= 0);
+  return { ...s, options: keep.map((x) => x.o), correct: s.multiple ? correct : correct.slice(0, 1) };
 }

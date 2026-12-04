@@ -20,12 +20,12 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { api, uploadImage } from '@/lib/client';
-import { blankSlide, newId, slideProblem } from '@/lib/game';
-import type { InfoSlide, PairsSlide, Quiz, QuizSlide, Slide } from '@/lib/types';
+import { blankSlide, LIMITS, newId, normalizeSlide, slideProblem } from '@/lib/game';
+import type { InfoSlide, Media, PairsSlide, Quiz, QuizSlide, Scoring, Slide } from '@/lib/types';
 import styles from '../../admin.module.css';
 
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
-const TIMES = [10, 15, 20, 30, 45, 60, 90, 120];
+const TIMES = [10, 20, 30, 60];
 const TYPE_LABEL: Record<Slide['type'], string> = { quiz: 'Квіз', pairs: 'Пари', info: 'Інфо' };
 
 function TypeIcon({ type, size = 16 }: { type: Slide['type']; size?: number }) {
@@ -53,9 +53,10 @@ export default function EditQuiz({ params }: { params: Promise<{ id: string }> }
   useEffect(() => {
     api<{ quiz: Quiz }>(`/api/admin/quizzes/${id}`)
       .then(({ quiz }) => {
+        const loaded = (quiz.slides ?? []).map(normalizeSlide);
         setTitle(quiz.title);
-        setSlides(quiz.slides ?? []);
-        latest.current = { title: quiz.title, slides: quiz.slides ?? [] };
+        setSlides(loaded);
+        latest.current = { title: quiz.title, slides: loaded };
       })
       .catch((e) => setError((e as Error).message));
   }, [id]);
@@ -105,9 +106,18 @@ export default function EditQuiz({ params }: { params: Promise<{ id: string }> }
   function add(type: Slide['type']) {
     if (!slides) return;
     const at = slides.length ? selected + 1 : 0;
-    const next = [...slides.slice(0, at), blankSlide(type), ...slides.slice(at)];
+    const cur = slides[selected];
+    const inherit = cur && cur.type !== 'info' && cur.type === type ? { time: cur.time, maxPoints: cur.maxPoints, minPoints: cur.minPoints } : {};
+    const next = [...slides.slice(0, at), blankSlide(type, inherit), ...slides.slice(at)];
     updateSlides(next);
     setSelected(at);
+  }
+
+  function applyScoringToAll(sc: Scoring) {
+    if (!slides) return;
+    const n = slides.filter((x) => x.type !== 'info').length;
+    if (!confirm(`Поставити ${sc.time} с і ${sc.minPoints}–${sc.maxPoints} балів усім ${n} питанням?`)) return;
+    updateSlides(slides.map((x) => (x.type === 'info' ? x : { ...x, time: sc.time, maxPoints: sc.maxPoints, minPoints: sc.minPoints })));
   }
 
   function move(i: number, d: -1 | 1) {
@@ -259,6 +269,9 @@ export default function EditQuiz({ params }: { params: Promise<{ id: string }> }
                 )}
                 {current.type === 'quiz' && <QuizEditor s={current} onChange={(s) => patch(selected, s)} />}
                 {current.type === 'pairs' && <PairsEditor s={current} onChange={(s) => patch(selected, s)} />}
+                {current.type !== 'info' && (
+                  <ScoringFields s={current} onChange={(sc) => patch(selected, { ...current, ...sc })} onApplyAll={applyScoringToAll} />
+                )}
                 {current.type === 'info' && <InfoEditor s={current} onChange={(s) => patch(selected, s)} />}
               </div>
             )}
@@ -273,81 +286,226 @@ function Label({ children }: { children: React.ReactNode }) {
   return <span className="caption-3 muted">{children}</span>;
 }
 
-function TimeSelect({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  suffix,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  suffix: string;
+  onChange: (v: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const bad = text.trim() === '' || !(Number(text) >= min && Number(text) <= max);
   return (
-    <label className="stack" style={{ gap: 8, width: 160 }}>
-      <Label>Час на відповідь</Label>
-      <select className="field" value={value} onChange={(e) => onChange(Number(e.target.value))}>
-        {TIMES.map((t) => (
-          <option key={t} value={t}>
-            {t} с
-          </option>
-        ))}
-      </select>
+    <label className="stack" style={{ gap: 8 }}>
+      <Label>{label}</Label>
+      <span className={styles.numWrap}>
+        <input
+          className={`field tabular ${bad ? styles.fieldBad : ''}`}
+          inputMode="numeric"
+          value={text}
+          onChange={(e) => {
+            const v = e.target.value.replace(/[^\d]/g, '');
+            setText(v);
+            if (v !== '') onChange(Number(v));
+          }}
+          onBlur={() => setText(String(value))}
+        />
+        <span className="caption-4 muted">{suffix}</span>
+      </span>
     </label>
   );
 }
 
-function ImagePicker({ value, onChange }: { value?: string; onChange: (url?: string) => void }) {
+function ScoringFields({
+  s,
+  onChange,
+  onApplyAll,
+}: {
+  s: Scoring;
+  onChange: (sc: Scoring) => void;
+  onApplyAll: (sc: Scoring) => void;
+}) {
+  const sc = { time: s.time, maxPoints: s.maxPoints, minPoints: s.minPoints };
+  return (
+    <div className={styles.scoring}>
+      <div className={styles.scoringGrid}>
+        <NumberField
+          label="Час на відповідь"
+          value={s.time}
+          min={LIMITS.minTime}
+          max={LIMITS.maxTime}
+          suffix="с"
+          onChange={(time) => onChange({ ...sc, time })}
+        />
+        <NumberField
+          label="Макс. бали"
+          value={s.maxPoints}
+          min={0}
+          max={LIMITS.maxPoints}
+          suffix="одразу"
+          onChange={(maxPoints) => onChange({ ...sc, maxPoints })}
+        />
+        <NumberField
+          label="Мін. бали"
+          value={s.minPoints}
+          min={0}
+          max={s.maxPoints}
+          suffix="в кінці"
+          onChange={(minPoints) => onChange({ ...sc, minPoints })}
+        />
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {TIMES.map((t) => (
+          <button key={t} className={`btn button-sm ${s.time === t ? styles.chipOn : ''}`} onClick={() => onChange({ ...sc, time: t })}>
+            {t} с
+          </button>
+        ))}
+        <button className="btn button-sm" onClick={() => onChange({ ...sc, minPoints: sc.maxPoints })}>
+          Без бонусу за швидкість
+        </button>
+        <div className="spacer" />
+        <button className="btn btn-ghost button-sm" onClick={() => onApplyAll(sc)}>
+          Застосувати до всіх питань
+        </button>
+      </div>
+      <p className="body-6 muted">
+        Правильна відповідь одразу дає {s.maxPoints}, в останню секунду {Math.min(s.minPoints, s.maxPoints)}. Між ними бали
+        зменшуються рівномірно.
+      </p>
+    </div>
+  );
+}
+
+function useUpload(onDone: (url: string) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
-
   async function pick(file?: File) {
     if (!file) return;
     if (!file.type.startsWith('image/')) return setError('Це не картинка');
     setBusy(true);
     setError('');
     try {
-      onChange(await uploadImage(file));
+      onDone(await uploadImage(file));
     } catch (e) {
       setError(`Не вдалося завантажити: ${(e as Error).message}`);
     }
     setBusy(false);
   }
+  const el = (
+    <input
+      ref={input}
+      type="file"
+      accept="image/*"
+      hidden
+      onChange={(e) => {
+        pick(e.target.files?.[0]);
+        e.target.value = '';
+      }}
+    />
+  );
+  return { busy, error, pick, open: () => input.current?.click(), el };
+}
 
+function ImagePicker({ value, onChange, label = 'Фото до питання' }: { value?: string; onChange: (url?: string) => void; label?: string }) {
+  const up = useUpload((url) => onChange(url));
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <Label>Картинка (необов&apos;язково)</Label>
+      <Label>{label}</Label>
       {value ? (
         <div className={styles.imageBox}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={value} alt="Картинка слайда" />
-          <button className="btn button-sm" onClick={() => onChange(undefined)}>
-            <X size={14} /> Прибрати
-          </button>
+          <img src={value} alt="Фото слайда" />
+          <div className="stack" style={{ gap: 8 }}>
+            <button className="btn button-sm" onClick={up.open} disabled={up.busy}>
+              <ImageSquare size={14} /> {up.busy ? 'Завантажую' : 'Замінити'}
+            </button>
+            <button className="btn button-sm" onClick={() => onChange(undefined)}>
+              <X size={14} /> Прибрати
+            </button>
+          </div>
         </div>
       ) : (
         <button
-          className={`${styles.drop} ${busy ? styles.dropBusy : ''}`}
-          onClick={() => input.current?.click()}
+          className={`${styles.drop} ${up.busy ? styles.dropBusy : ''}`}
+          onClick={up.open}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
-            pick(e.dataTransfer.files[0]);
+            up.pick(e.dataTransfer.files[0]);
           }}
-          disabled={busy}
+          disabled={up.busy}
         >
           <ImageSquare size={24} />
-          <span className="body-5">{busy ? 'Завантажую' : 'Обери або перетягни фото'}</span>
+          <span className="body-5">{up.busy ? 'Завантажую' : 'Обери або перетягни фото'}</span>
+        </button>
+      )}
+      {up.el}
+      {up.error && <p className="body-6 error">{up.error}</p>}
+    </div>
+  );
+}
+
+/** Text box with an attach-photo button; the photo shows as a thumbnail you can remove. */
+function MediaInput({ value, placeholder, onChange }: { value: Media; placeholder: string; onChange: (m: Media) => void }) {
+  const up = useUpload((image) => onChange({ ...value, image }));
+  return (
+    <div
+      className={styles.media}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        up.pick(e.dataTransfer.files[0]);
+      }}
+    >
+      {value.image ? (
+        <span className={styles.thumb}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={value.image} alt="" />
+          <button className={styles.thumbX} aria-label="Прибрати фото" onClick={() => onChange({ ...value, image: undefined })}>
+            <X size={12} weight="bold" />
+          </button>
+        </span>
+      ) : (
+        <button
+          className={`btn button-sm ${styles.attach}`}
+          onClick={up.open}
+          disabled={up.busy}
+          aria-label="Додати фото"
+          title="Додати фото"
+        >
+          <ImageSquare size={18} />
         </button>
       )}
       <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          pick(e.target.files?.[0]);
-          e.target.value = '';
-        }}
+        className="field"
+        value={value.text}
+        placeholder={value.image ? `${placeholder}, підпис необовʼязковий` : placeholder}
+        onChange={(e) => onChange({ ...value, text: e.target.value })}
       />
-      {error && <p className="body-6 error">{error}</p>}
+      {up.el}
+      {up.busy && <span className="caption-4 muted">Завантажую</span>}
+      {up.error && <span className="caption-4 error">{up.error}</span>}
     </div>
   );
 }
 
 function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) => void }) {
+  function toggleCorrect(i: number) {
+    if (!s.multiple) return onChange({ ...s, correct: [i] });
+    const has = s.correct.includes(i);
+    onChange({ ...s, correct: has ? s.correct.filter((x) => x !== i) : [...s.correct, i].sort((a, b) => a - b) });
+  }
   return (
     <div className="stack" style={{ gap: 24 }}>
       <label className="stack" style={{ gap: 8 }}>
@@ -359,53 +517,78 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
           onChange={(e) => onChange({ ...s, question: e.target.value })}
         />
       </label>
+      <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
       <div className="stack" style={{ gap: 8 }}>
-        <Label>Варіанти · познач правильний</Label>
-        {s.options.map((o, i) => (
-          <div key={i} className={`row c${i}`} style={{ gap: 8 }}>
-            <button
-              className={`${styles.correctBtn} ${s.correct === i ? styles.correctOn : ''}`}
-              onClick={() => onChange({ ...s, correct: i })}
-              aria-label={`Зробити варіант ${i + 1} правильним`}
-              aria-pressed={s.correct === i}
-            >
-              {s.correct === i ? <CheckCircle size={20} weight="fill" /> : <span className={styles.dot} />}
-            </button>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <Label>Варіанти · {s.multiple ? 'познач усі правильні' : 'познач правильний'} · фото через іконку</Label>
+          <div className="spacer" />
+          <label className={`row body-5 ${styles.toggle}`} style={{ gap: 8 }}>
             <input
-              className="field"
-              value={o}
-              placeholder={`Варіант ${i + 1}`}
-              onChange={(e) => onChange({ ...s, options: s.options.map((x, j) => (j === i ? e.target.value : x)) })}
+              type="checkbox"
+              checked={s.multiple}
+              onChange={(e) =>
+                onChange({ ...s, multiple: e.target.checked, correct: e.target.checked ? s.correct : s.correct.slice(0, 1) })
+              }
             />
-            <button
-              className="btn btn-ghost button-sm"
-              disabled={s.options.length <= 2}
-              aria-label="Прибрати варіант"
-              onClick={() => {
-                const options = s.options.filter((_, j) => j !== i);
-                const correct = s.correct === i ? 0 : s.correct > i ? s.correct - 1 : s.correct;
-                onChange({ ...s, options, correct });
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        ))}
+            Кілька правильних
+          </label>
+        </div>
+        {s.options.map((o, i) => {
+          const on = s.correct.includes(i);
+          return (
+            <div key={i} className={`row c${i}`} style={{ gap: 8 }}>
+              <button
+                className={`${styles.correctBtn} ${s.multiple ? styles.square : ''} ${on ? styles.correctOn : ''}`}
+                onClick={() => toggleCorrect(i)}
+                aria-label={`Варіант ${i + 1} правильний`}
+                aria-pressed={on}
+              >
+                {on ? <CheckCircle size={20} weight="fill" /> : <span className={styles.dot} />}
+              </button>
+              <MediaInput
+                value={o}
+                placeholder={`Варіант ${i + 1}`}
+                onChange={(m) => onChange({ ...s, options: s.options.map((x, j) => (j === i ? m : x)) })}
+              />
+              <button
+                className="btn btn-ghost button-sm"
+                disabled={s.options.length <= 2}
+                aria-label="Прибрати варіант"
+                onClick={() => {
+                  const options = s.options.filter((_, j) => j !== i);
+                  let correct = s.correct.filter((c) => c !== i).map((c) => (c > i ? c - 1 : c));
+                  if (!correct.length && !s.multiple) correct = [0];
+                  onChange({ ...s, options, correct });
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          );
+        })}
         {s.options.length < 6 && (
-          <button className="btn button-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onChange({ ...s, options: [...s.options, ''] })}>
+          <button
+            className="btn button-sm"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => onChange({ ...s, options: [...s.options, { text: '' }] })}
+          >
             <Plus size={14} weight="bold" /> Варіант
           </button>
         )}
+        {s.multiple && (
+          <p className="body-6 muted">
+            Гість обирає кілька варіантів. Кожен зайвий варіант скасовує один правильний: 2 з 2 правильних дають 100%, 2 правильних
+            і 1 зайвий 50%.
+          </p>
+        )}
       </div>
-      <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
-      <TimeSelect value={s.time} onChange={(time) => onChange({ ...s, time })} />
     </div>
   );
 }
 
 function PairsEditor({ s, onChange }: { s: PairsSlide; onChange: (s: PairsSlide) => void }) {
-  function setPair(i: number, side: 'left' | 'right', v: string) {
-    onChange({ ...s, pairs: s.pairs.map((p, j) => (j === i ? { ...p, [side]: v } : p)) });
+  function setPair(i: number, side: 'left' | 'right', m: Media) {
+    onChange({ ...s, pairs: s.pairs.map((p, j) => (j === i ? { ...p, [side]: m } : p)) });
   }
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -414,18 +597,18 @@ function PairsEditor({ s, onChange }: { s: PairsSlide; onChange: (s: PairsSlide)
         <textarea
           className="field title-2"
           value={s.question}
-          placeholder="З'єднайте друзів з їхніми улюбленими стравами"
+          placeholder="З'єднайте дитяче фото з дорослим"
           onChange={(e) => onChange({ ...s, question: e.target.value })}
         />
       </label>
       <div className="stack" style={{ gap: 8 }}>
-        <Label>Правильні пари · гостям праву колонку перемішаємо</Label>
+        <Label>Правильні пари · текст, фото або обидва · гостям праву колонку перемішаємо</Label>
         {s.pairs.map((p, i) => (
-          <div key={i} className="row" style={{ gap: 8 }}>
+          <div key={i} className={styles.pairRow}>
             <span className={`caption-3 muted tabular ${styles.pairNum}`}>{i + 1}</span>
-            <input className="field" value={p.left} placeholder="Ліворуч" onChange={(e) => setPair(i, 'left', e.target.value)} />
+            <MediaInput value={p.left} placeholder="Ліворуч" onChange={(m) => setPair(i, 'left', m)} />
             <span className="muted">↔</span>
-            <input className="field" value={p.right} placeholder="Праворуч" onChange={(e) => setPair(i, 'right', e.target.value)} />
+            <MediaInput value={p.right} placeholder="Праворуч" onChange={(m) => setPair(i, 'right', m)} />
             <button
               className="btn btn-ghost button-sm"
               disabled={s.pairs.length <= 2}
@@ -440,14 +623,12 @@ function PairsEditor({ s, onChange }: { s: PairsSlide; onChange: (s: PairsSlide)
           <button
             className="btn button-sm"
             style={{ alignSelf: 'flex-start' }}
-            onClick={() => onChange({ ...s, pairs: [...s.pairs, { left: '', right: '' }] })}
+            onClick={() => onChange({ ...s, pairs: [...s.pairs, { left: { text: '' }, right: { text: '' } }] })}
           >
             <Plus size={14} weight="bold" /> Пара
           </button>
         )}
       </div>
-      <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
-      <TimeSelect value={s.time} onChange={(time) => onChange({ ...s, time })} />
       <p className="body-6 muted">Бали діляться пропорційно: 3 з 4 правильних пар дають 75% від бала за швидкість.</p>
     </div>
   );
@@ -469,7 +650,7 @@ function InfoEditor({ s, onChange }: { s: InfoSlide; onChange: (s: InfoSlide) =>
         <Label>Текст</Label>
         <textarea className="field" value={s.text ?? ''} onChange={(e) => onChange({ ...s, text: e.target.value })} />
       </label>
-      <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
+      <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} label="Фото" />
     </div>
   );
 }

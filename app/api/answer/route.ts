@@ -30,8 +30,9 @@ export async function POST(req: Request) {
       return fail('Час на відповідь вийшов', 409);
     if (now > state.endsAt + GRACE_MS) return fail('Час на відповідь вийшов', 409);
     const slide = game.slides[body.index];
+    if (!slide || slide.type === 'info') return fail('На цей слайд не відповідають', 409);
     const fraction = scoreFraction(slide, body.answer);
-    const pts = points(fraction, now - state.startedAt, state.endsAt - state.startedAt);
+    const pts = points(fraction, now - state.startedAt, state.endsAt - state.startedAt, slide);
     const { error: e2 } = await db().from('answers').insert({
       game_id: game.id,
       player_id: player.id,

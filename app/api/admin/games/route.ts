@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/supabase-server';
 import { fail, guard } from '@/lib/http';
-import { cleanSlide, slideProblem, snapshotSlides } from '@/lib/game';
+import { cleanSlide, normalizeSlide, slideProblem, snapshotSlides } from '@/lib/game';
 import type { PublicState, Slide } from '@/lib/types';
 
 export async function POST(req: Request) {
@@ -14,7 +14,7 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (error) throw error;
     if (!quiz) return fail('Квіз не знайдено', 404);
-    const slides = (quiz.slides as Slide[]).map(cleanSlide);
+    const slides = (quiz.slides as Slide[]).map(normalizeSlide).map(cleanSlide);
     if (!slides.length) return fail('У квізі немає слайдів');
     const bad = slides.findIndex((s) => slideProblem(s));
     if (bad >= 0) return fail(`Слайд ${bad + 1}: ${slideProblem(slides[bad])}`);

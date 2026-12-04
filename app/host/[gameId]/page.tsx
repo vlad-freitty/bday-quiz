@@ -8,6 +8,7 @@ import { ArrowClockwise, ArrowRight, CornersOut, FastForward, House, StopCircle 
 import { api } from '@/lib/client';
 import { useServerNow } from '@/lib/hooks';
 import { HostView, type HostData } from '@/components/HostView';
+import { LightboxProvider } from '@/components/Lightbox';
 import type { PublicState } from '@/lib/types';
 import s from '@/components/host.module.css';
 
@@ -132,8 +133,9 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
             : 'Далі';
 
   return (
+    <LightboxProvider>
     <main>
-      <HostView data={data} now={now} joinUrl={joinUrl} qrSvg={qrSvg} />
+      <HostView data={data} now={now} joinUrl={joinUrl} qrSvg={qrSvg} onStart={() => act('start')} />
       {error && <p className={`body-6 error ${s.hint}`}>{error}</p>}
       <nav className={s.controls} aria-label="Керування грою">
         <Link href="/admin" className="btn btn-ghost button-sm" aria-label="До адмінки">
@@ -161,17 +163,17 @@ export default function HostPage({ params }: { params: Promise<{ gameId: string 
             <FastForward size={16} /> {isLast ? 'Фінал' : 'Без таблиці'}
           </button>
         )}
-        {st.phase !== 'end' && (
+        {st.phase !== 'end' && st.phase !== 'lobby' && (
           <button
             className="btn btn-primary button-md"
-            onClick={() => act(st.phase === 'lobby' ? 'start' : 'next')}
-            disabled={st.phase === 'lobby' && data.players.length === 0}
+            onClick={() => act('next')}
           >
             {nextLabel} <ArrowRight size={16} weight="bold" />
           </button>
         )}
       </nav>
     </main>
+    </LightboxProvider>
   );
 }
 

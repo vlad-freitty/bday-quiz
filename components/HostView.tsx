@@ -1,9 +1,10 @@
 'use client';
 
-import { Check, Crown, UsersThree, X } from '@phosphor-icons/react';
+import { ArrowRight, Check, Crown, UsersThree, X } from '@phosphor-icons/react';
 import { LETTERS } from '@/lib/hooks';
 import { plural } from '@/lib/format';
-import type { LeaderRow, PublicState } from '@/lib/types';
+import type { LeaderRow, Media, PublicSlide, PublicState } from '@/lib/types';
+import { useZoom } from './Lightbox';
 import s from './host.module.css';
 
 export type HostData = {
@@ -12,7 +13,9 @@ export type HostData = {
   answered: number;
 };
 
-export function HostView({ data, now, joinUrl, qrSvg }: { data: HostData; now: number; joinUrl: string; qrSvg: string }) {
+type Props = { data: HostData; now: number; joinUrl: string; qrSvg: string; onStart?: () => void };
+
+export function HostView({ data, now, joinUrl, qrSvg, onStart }: Props) {
   const { state } = data;
   return (
     <div className={s.screen}>
@@ -27,7 +30,7 @@ export function HostView({ data, now, joinUrl, qrSvg }: { data: HostData; now: n
           )}
         </div>
       )}
-      {state.phase === 'lobby' && <Lobby data={data} joinUrl={joinUrl} qrSvg={qrSvg} />}
+      {state.phase === 'lobby' && <Lobby data={data} joinUrl={joinUrl} qrSvg={qrSvg} onStart={onStart} />}
       {(state.phase === 'question' || state.phase === 'reveal') && <Question data={data} now={now} />}
       {state.phase === 'info' && state.slide?.type === 'info' && <InfoSlideView slide={state.slide} />}
       {state.phase === 'leaderboard' && <Leaderboard rows={state.leaderboard} />}
@@ -36,15 +39,16 @@ export function HostView({ data, now, joinUrl, qrSvg }: { data: HostData; now: n
   );
 }
 
-function Lobby({ data, joinUrl, qrSvg }: { data: HostData; joinUrl: string; qrSvg: string }) {
+function Lobby({ data, joinUrl, qrSvg, onStart }: { data: HostData; joinUrl: string; qrSvg: string; onStart?: () => void }) {
   const host = joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/\d+$/, '');
+  const n = data.players.length;
   return (
     <div className={s.lobby}>
       <div className={s.lobbyLeft}>
-        <h1 className="heading-0 rise">{data.state.title}</h1>
-        <p className="heading-4 muted rise">Наведи камеру телефона на QR код</p>
+        <h1 className="heading-1 rise">{data.state.title}</h1>
+        <p className="heading-5 muted rise">Наведи камеру телефона на QR код</p>
         <div className={`${s.qr} pop`} dangerouslySetInnerHTML={{ __html: qrSvg }} />
-        <p className="heading-5 muted">
+        <p className="heading-6 muted">
           або відкрий <span className={s.url}>{host}</span> і введи код
         </p>
         <p className={`display-2 tabular gold ${s.code}`}>{data.state.code}</p>
@@ -52,10 +56,10 @@ function Lobby({ data, joinUrl, qrSvg }: { data: HostData; joinUrl: string; qrSv
       <div className={s.lobbyRight}>
         <div className="row">
           <UsersThree size={40} weight="duotone" className="gold" />
-          <span className="heading-3 tabular">{data.players.length}</span>
-          <span className="heading-5 muted">{plural(data.players.length, ['гравець', 'гравці', 'гравців'])}</span>
+          <span className="heading-3 tabular">{n}</span>
+          <span className="heading-5 muted">{plural(n, ['гравець', 'гравці', 'гравців'])}</span>
         </div>
-        {data.players.length === 0 ? (
+        {n === 0 ? (
           <p className="heading-5 muted">Чекаємо на перших гостей</p>
         ) : (
           <ul className={s.chips}>
@@ -65,6 +69,12 @@ function Lobby({ data, joinUrl, qrSvg }: { data: HostData; joinUrl: string; qrSv
               </li>
             ))}
           </ul>
+        )}
+        {onStart && (
+          <button className={`btn btn-primary ${s.startBtn}`} onClick={onStart} disabled={n === 0}>
+            <span className="heading-4">{n === 0 ? 'Чекаємо гравців' : 'Почати квіз'}</span>
+            {n > 0 && <ArrowRight size={32} weight="bold" />}
+          </button>
         )}
       </div>
     </div>
@@ -96,20 +106,49 @@ function Timer({ endsAt, startedAt, now, done }: { endsAt: number; startedAt: nu
   );
 }
 
+/** Photo and/or caption; click the photo to see it full screen. */
+function Tile({ m, badge, className = '', textClass = 'heading-5', style }: { m: Media; badge?: string; className?: string; textClass?: string; style?: React.CSSProperties }) {
+  const zoom = useZoom();
+  return (
+    <div className={`${s.tile} ${m.image ? s.tileImg : ''} ${className}`} style={style}>
+      {m.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={m.image} alt={m.text} onClick={() => zoom(m.image!)} />
+      )}
+      {(badge || m.text) && (
+        <div className={s.tileText}>
+          {badge && <span className={`${s.tileBadge} heading-6`}>{badge}</span>}
+          {m.text && <span className={textClass}>{m.text}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Question({ data, now }: { data: HostData; now: number }) {
   const { state, players, answered } = data;
   const slide = state.slide;
+  const zoom = useZoom();
   if (!slide || slide.type === 'info') return null;
   const revealed = state.phase === 'reveal';
   const rv = state.reveal;
+  const mediaOptions = slide.type === 'quiz' ? slide.options.some((o) => o.image) : [...slide.left, ...slide.right].some((o) => o.image);
+  const sideImage = slide.image && !mediaOptions;
   return (
     <div className={s.question}>
       <div className={s.qHead}>
-        <h1 className={`${slide.question.length > 90 ? 'heading-2' : 'heading-1'} rise`}>{slide.question}</h1>
-        <div className={s.qMeta}>
-          {state.startedAt && state.endsAt && (
-            <Timer startedAt={state.startedAt} endsAt={state.endsAt} now={now} done={revealed} />
+        {slide.image && mediaOptions && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className={s.qThumb} src={slide.image} alt="" onClick={() => zoom(slide.image!)} />
+        )}
+        <div className="stack" style={{ gap: '0.75rem', flex: 1 }}>
+          <h1 className={`${slide.question.length > 90 ? 'heading-2' : 'heading-1'} rise`}>{slide.question}</h1>
+          {slide.type === 'quiz' && slide.multiple && (
+            <p className="heading-5 gold">Правильних відповідей: {slide.picks}</p>
           )}
+        </div>
+        <div className={s.qMeta}>
+          {state.startedAt && state.endsAt && <Timer startedAt={state.startedAt} endsAt={state.endsAt} now={now} done={revealed} />}
           <div className={s.answered}>
             <span className="heading-3 tabular">{revealed && rv ? rv.answered : answered}</span>
             <span className="caption-1 muted">з {players.length} відповіли</span>
@@ -117,79 +156,121 @@ function Question({ data, now }: { data: HostData; now: number }) {
         </div>
       </div>
 
-      <div className={`${s.qBody} ${slide.image ? s.withImage : ''}`}>
-        {slide.image && (
+      <div className={`${s.qBody} ${sideImage ? s.withImage : ''}`}>
+        {sideImage && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className={`${s.qImage} pop`} src={slide.image} alt="" />
+          <img className={`${s.qImage} pop`} src={slide.image} alt="" onClick={() => zoom(slide.image!)} />
         )}
-        {slide.type === 'quiz' && (
-          <div className={`${s.options} ${slide.options.length > 4 ? s.options3 : ''}`}>
-            {slide.options.map((o, i) => {
-              const isRight = rv?.type === 'quiz' && rv.correct === i;
-              const count = rv?.type === 'quiz' ? rv.counts[i] : 0;
-              const max = rv?.type === 'quiz' ? Math.max(1, ...rv.counts) : 1;
-              return (
-                <div
-                  key={i}
-                  className={`${s.option} c${i} ${revealed ? (isRight ? s.optRight : s.optWrong) : ''} rise`}
-                  style={{ animationDelay: `${i * 60}ms` }}
-                >
-                  <span className={`${s.letter} heading-5`}>{LETTERS[i]}</span>
-                  <span className={`${o.length > 40 ? 'heading-4' : 'heading-3'} ${s.optText}`}>{o}</span>
-                  {revealed && (
-                    <span className={s.optCount}>
-                      {isRight ? <Check size={32} weight="bold" /> : <X size={28} weight="bold" />}
-                      <span className="heading-4 tabular">{count}</span>
-                    </span>
-                  )}
-                  {revealed && <span className={s.optBar} style={{ transform: `scaleX(${count / max})` }} />}
-                </div>
-              );
-            })}
+        {slide.type === 'quiz' && <QuizOptions slide={slide} state={state} media={mediaOptions} />}
+        {slide.type === 'pairs' && <Pairs slide={slide} state={state} media={mediaOptions} />}
+      </div>
+    </div>
+  );
+}
+
+function QuizOptions({ slide, state, media }: { slide: Extract<PublicSlide, { type: 'quiz' }>; state: PublicState; media: boolean }) {
+  const revealed = state.phase === 'reveal';
+  const rv = state.reveal?.type === 'quiz' ? state.reveal : null;
+  const max = rv ? Math.max(1, ...rv.counts) : 1;
+  const cols = media ? Math.min(slide.options.length, slide.options.length > 4 ? 3 : 4) : slide.options.length > 4 ? 3 : 2;
+  return (
+    <div className={`${s.options} ${media ? s.optionsMedia : ''}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, ['--imgH' as string]: slide.options.length > cols ? '20vh' : '36vh' }}>
+      {slide.options.map((o, i) => {
+        const isRight = rv?.correct.includes(i) ?? false;
+        const count = rv?.counts[i] ?? 0;
+        return (
+          <div
+            key={i}
+            className={`${s.option} c${i} ${o.image ? s.optionImg : ''} ${revealed ? (isRight ? s.optRight : s.optWrong) : ''} rise`}
+            style={{ animationDelay: `${i * 60}ms` }}
+          >
+            <Tile m={o} badge={LETTERS[i]} className={s.optTile} textClass={o.text.length > 40 ? 'heading-5' : 'heading-4'} />
+            {revealed && (
+              <span className={s.optCount}>
+                {isRight ? <Check size={32} weight="bold" /> : <X size={28} weight="bold" />}
+                <span className="heading-4 tabular">{count}</span>
+              </span>
+            )}
+            {revealed && <span className={s.optBar} style={{ transform: `scaleX(${count / max})` }} />}
           </div>
-        )}
-        {slide.type === 'pairs' && !revealed && (
-          <div className={s.pairsGrid}>
-            <ul className={s.pairCol}>
-              {slide.left.map((l, i) => (
-                <li key={i} className={`${s.pairItem} ${s.pairLeft} c${i % 6} heading-4 rise`} style={{ animationDelay: `${i * 60}ms` }}>
-                  {l}
-                </li>
-              ))}
-            </ul>
-            <ul className={s.pairCol}>
-              {slide.right.map((r, i) => (
-                <li key={i} className={`${s.pairItem} heading-4 rise`} style={{ animationDelay: `${(i + 2) * 60}ms` }}>
-                  {r}
-                </li>
-              ))}
-            </ul>
+        );
+      })}
+    </div>
+  );
+}
+
+function Pairs({ slide, state, media }: { slide: Extract<PublicSlide, { type: 'pairs' }>; state: PublicState; media: boolean }) {
+  const revealed = state.phase === 'reveal';
+  const rv = state.reveal?.type === 'pairs' ? state.reveal : null;
+  const n = slide.left.length;
+
+  if (revealed && rv) {
+    const pct = (i: number) => (rv.answered ? Math.round((rv.pairCorrect[i] / rv.answered) * 100) : 0);
+    return (
+      <div className="stack" style={{ gap: '1.5rem' }}>
+        {media ? (
+          <div className={s.pairCols} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+            {slide.left.map((l, i) => (
+              <div key={i} className={`${s.pairStack} c${i % 6} rise`} style={{ animationDelay: `${i * 80}ms` }}>
+                <Tile m={l} badge={String(i + 1)} className={s.pairLeft} />
+                <span className="heading-4 gold">↕</span>
+                <Tile m={slide.right[rv.correctRight[i]]} className={s.pairSolved} />
+                <span className="heading-4 tabular">{pct(i)}%</span>
+              </div>
+            ))}
           </div>
+        ) : (
+          slide.left.map((l, i) => (
+            <div key={i} className={`${s.pairRow} c${i % 6} rise`} style={{ animationDelay: `${i * 80}ms` }}>
+              <Tile m={l} className={s.pairLeft} textClass="heading-4" />
+              <span className="heading-4 gold">↔</span>
+              <Tile m={slide.right[rv.correctRight[i]]} className={s.pairSolved} textClass="heading-4" />
+              <span className={`heading-4 tabular ${s.pairPct}`}>{pct(i)}%</span>
+            </div>
+          ))
         )}
-        {slide.type === 'pairs' && revealed && rv?.type === 'pairs' && (
-          <div className="stack" style={{ gap: '1rem' }}>
-            {slide.left.map((l, i) => {
-              const pct = rv.answered ? Math.round((rv.pairCorrect[i] / rv.answered) * 100) : 0;
-              return (
-                <div key={i} className={`${s.pairRow} c${i % 6} rise`} style={{ animationDelay: `${i * 80}ms` }}>
-                  <span className={`${s.pairItem} ${s.pairLeft} heading-4`}>{l}</span>
-                  <span className="heading-4 gold">↔</span>
-                  <span className={`${s.pairItem} ${s.pairSolved} heading-4`}>{slide.right[rv.correctRight[i]]}</span>
-                  <span className={`heading-4 tabular ${s.pairPct}`}>{pct}%</span>
-                </div>
-              );
-            })}
-            <p className="heading-5 muted" style={{ marginTop: '1rem' }}>
-              Усі пари правильно: <span className="gold tabular">{rv.perfect}</span>
-            </p>
-          </div>
-        )}
+        <p className="heading-5 muted">
+          Усі пари правильно: <span className="gold tabular">{rv.perfect}</span>
+        </p>
+      </div>
+    );
+  }
+
+  if (media) {
+    return (
+      <div className="stack" style={{ gap: '2rem' }}>
+        <div className={s.pairCols} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {slide.left.map((l, i) => (
+            <Tile key={i} m={l} badge={String(i + 1)} className={`${s.pairLeft} c${i % 6} rise`} style={{ animationDelay: `${i * 60}ms` }} />
+          ))}
+        </div>
+        <div className={s.pairCols} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {slide.right.map((r, i) => (
+            <Tile key={i} m={r} badge={LETTERS[i] ?? String(i + 1)} className="rise" style={{ animationDelay: `${(i + n) * 60}ms` }} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={s.pairsGrid}>
+      <div className={s.pairCol}>
+        {slide.left.map((l, i) => (
+          <Tile key={i} m={l} className={`${s.pairLeft} c${i % 6} rise`} textClass="heading-4" style={{ animationDelay: `${i * 60}ms` }} />
+        ))}
+      </div>
+      <div className={s.pairCol}>
+        {slide.right.map((r, i) => (
+          <Tile key={i} m={r} className="rise" textClass="heading-4" style={{ animationDelay: `${(i + 2) * 60}ms` }} />
+        ))}
       </div>
     </div>
   );
 }
 
 function InfoSlideView({ slide }: { slide: { title: string; text?: string; image?: string } }) {
+  const zoom = useZoom();
   return (
     <div className={`${s.info} ${slide.image ? s.infoWithImage : ''}`}>
       <div className="stack" style={{ gap: 24 }}>
@@ -198,7 +279,7 @@ function InfoSlideView({ slide }: { slide: { title: string; text?: string; image
       </div>
       {slide.image && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className={`${s.infoImage} pop`} src={slide.image} alt="" />
+        <img className={`${s.infoImage} pop`} src={slide.image} alt="" onClick={() => zoom(slide.image!)} />
       )}
     </div>
   );

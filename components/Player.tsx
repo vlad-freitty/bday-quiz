@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { CheckCircle, Eye, HourglassMedium, Trophy, XCircle } from '@phosphor-icons/react';
+import { Check, CheckCircle, Eye, HourglassMedium, Trophy, XCircle } from '@phosphor-icons/react';
 import { api } from '@/lib/client';
 import { browserDb } from '@/lib/supabase-browser';
 import { LETTERS, useServerNow } from '@/lib/hooks';
-import type { PublicSlide, PublicState } from '@/lib/types';
+import type { Media, PublicSlide, PublicState } from '@/lib/types';
+import { LightboxProvider, useZoom, ZoomButton } from './Lightbox';
 import s from './player.module.css';
 
 type Session = { gameId: string; playerId: string; token: string; name: string };
@@ -213,6 +214,7 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
   const answered = myAnswer !== undefined;
 
   return (
+    <LightboxProvider>
     <main className={s.page}>
       <header className={s.top}>
         <span className="title-3">{session.name}</span>
@@ -245,7 +247,7 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
               {sendError || 'Чекаємо на інших'}
             </Center>
           ) : slide.type === 'quiz' ? (
-            <QuizAnswer slide={slide} onPick={(i) => send(state.index, i)} />
+            <QuizAnswer key={state.index + ':' + state.rev} slide={slide} onSubmit={(a) => send(state.index, a)} />
           ) : (
             <PairsAnswer key={state.index + ':' + state.rev} slide={slide} onSubmit={(m) => send(state.index, m)} />
           )}
@@ -269,6 +271,7 @@ function Game({ session, onLost }: { session: Session; onLost: () => void }) {
         </Center>
       )}
     </main>
+    </LightboxProvider>
   );
 }
 
@@ -296,18 +299,85 @@ function TimeBar({ startedAt, endsAt, now }: { startedAt: number | null; endsAt:
   );
 }
 
-export function QuizAnswer({ slide, onPick }: { slide: Extract<PublicSlide, { type: 'quiz' }>; onPick: (i: number) => void }) {
+/** Photo of the question; tap to open full screen. */
+function QuestionHead({ question, image }: { question: string; image?: string }) {
+  const zoom = useZoom();
+  return (
+    <>
+      {image && (
+        <button className={s.qImage} onClick={() => zoom(image)} aria-label="Відкрити фото питання">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={image} alt="" />
+          <ZoomButton src={image} />
+        </button>
+      )}
+      {question && <h1 className="heading-6">{question}</h1>}
+    </>
+  );
+}
+
+/** Photo and/or caption inside an answer button. */
+function TileBody({ m, badge }: { m: Media; badge?: React.ReactNode }) {
+  return (
+    <>
+      {m.image && (
+        <span className={s.tileImg}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={m.image} alt={m.text} />
+          <ZoomButton src={m.image} />
+        </span>
+      )}
+      {(badge || m.text) && (
+        <span className={s.tileText}>
+          {badge}
+          {m.text && <span className="body-5">{m.text}</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
+export function QuizAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, { type: 'quiz' }>; onSubmit: (a: number | number[]) => void }) {
+  const [picked, setPicked] = useState<number[]>([]);
+  const media = slide.options.some((o) => o.image);
+
+  function tap(i: number) {
+    if (!slide.multiple) return onSubmit(i);
+    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
+  }
+
   return (
     <section className={s.answerBlock}>
-      <h1 className="heading-6">{slide.question}</h1>
-      <div className={s.opts}>
-        {slide.options.map((o, i) => (
-          <button key={i} className={`${s.opt} c${i} opt rise`} style={{ animationDelay: `${i * 50}ms` }} onClick={() => onPick(i)}>
-            <span className={`${s.optLetter} body-1`}>{LETTERS[i]}</span>
-            <span className="title-1">{o}</span>
-          </button>
-        ))}
+      <QuestionHead question={slide.question} image={slide.image} />
+      {slide.multiple && <p className="caption-1 gold">Обери всі правильні варіанти. Їх {slide.picks}.</p>}
+      <div className={media ? s.optGrid : s.opts}>
+        {slide.options.map((o, i) => {
+          const on = picked.includes(i);
+          return (
+            <button
+              key={i}
+              className={`${s.opt} ${media ? s.optMedia : ''} c${i} ${slide.multiple && picked.length && !on ? s.optOff : ''} ${on ? s.optOn : ''} rise`}
+              style={{ animationDelay: `${i * 50}ms` }}
+              aria-pressed={slide.multiple ? on : undefined}
+              onClick={() => tap(i)}
+            >
+              <TileBody
+                m={o}
+                badge={
+                  <span className={`${s.optLetter} body-1`}>
+                    {on ? <Check size={18} weight="bold" /> : LETTERS[i]}
+                  </span>
+                }
+              />
+            </button>
+          );
+        })}
       </div>
+      {slide.multiple && (
+        <button className="btn btn-primary btn-lg button-lg" disabled={!picked.length} onClick={() => onSubmit([...picked].sort((a, b) => a - b))}>
+          {picked.length ? `Відправити (${picked.length})` : 'Обери варіанти'}
+        </button>
+      )}
     </section>
   );
 }
@@ -352,8 +422,8 @@ export function PairsAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, {
 
   return (
     <section className={s.answerBlock}>
-      <h1 className="heading-6">{slide.question}</h1>
-      <p className="caption-1 muted">Торкнись зліва, потім справа. Щоб розʼєднати, торкнись ще раз.</p>
+      <QuestionHead question={slide.question} image={slide.image} />
+      <p className="caption-1 muted">Торкнись зліва, потім справа. Щоб розʼєднати, торкнись ще раз. Лупа відкриває фото.</p>
       <div className={s.pairs}>
         <div className={s.pairCol}>
           {slide.left.map((l, i) => (
@@ -362,8 +432,7 @@ export function PairsAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, {
               className={`${s.pairBtn} c${i % 6} ${s.pairLeft} ${selLeft === i ? s.pairSel : ''} ${match[i] !== null ? s.pairDone : ''}`}
               onClick={() => tapLeft(i)}
             >
-              <span className={`${s.badge} caption-3`}>{i + 1}</span>
-              <span className="body-5">{l}</span>
+              <TileBody m={l} badge={<span className={`${s.badge} caption-3`}>{i + 1}</span>} />
             </button>
           ))}
         </div>
@@ -376,8 +445,7 @@ export function PairsAnswer({ slide, onSubmit }: { slide: Extract<PublicSlide, {
                 className={`${s.pairBtn} ${o !== null ? `c${o % 6} ${s.pairDone}` : ''} ${selRight === i ? s.pairSel : ''}`}
                 onClick={() => tapRight(i)}
               >
-                {o !== null && <span className={`${s.badge} caption-3`}>{o + 1}</span>}
-                <span className="body-5">{r}</span>
+                <TileBody m={r} badge={o !== null ? <span className={`${s.badge} caption-3`}>{o + 1}</span> : undefined} />
               </button>
             );
           })}
@@ -402,28 +470,45 @@ function RevealView({
   myAnswer: unknown;
 }) {
   const rv = state.reveal;
+  const zoom = useZoom();
   const frac = me?.lastFraction ?? (myAnswer === undefined ? null : undefined);
   let title = 'Відповіді не було';
   let icon = <XCircle size={64} weight="duotone" className="muted" />;
   if (frac === 1) {
     title = 'Правильно';
     icon = <CheckCircle size={64} weight="fill" style={{ color: 'var(--good)' }} />;
-  } else if (typeof frac === 'number' && frac > 0 && slide.type === 'pairs') {
-    title = `${Math.round(frac * slide.left.length)} з ${slide.left.length} пар`;
+  } else if (typeof frac === 'number' && frac > 0) {
+    title = slide.type === 'pairs' ? `${Math.round(frac * slide.left.length)} з ${slide.left.length} пар` : 'Частково правильно';
     icon = <CheckCircle size={64} weight="duotone" className="gold" />;
   } else if (frac === 0) {
     title = 'Неправильно';
     icon = <XCircle size={64} weight="fill" style={{ color: 'var(--bad)' }} />;
   }
+  const right = rv?.type === 'quiz' && slide.type === 'quiz' ? rv.correct.map((i) => ({ i, m: slide.options[i] })).filter((x) => x.m) : [];
   return (
     <section className={`${s.centerBlock} pop`}>
       {icon}
       <h1 className="heading-3">{title}</h1>
       {me && me.last > 0 && <p className="heading-5 gold tabular">+{me.last}</p>}
-      {rv?.type === 'quiz' && slide.type === 'quiz' && frac !== 1 && (
-        <p className="body-3 muted">
-          Правильна відповідь: <span style={{ color: 'var(--text)' }}>{slide.options[rv.correct]}</span>
-        </p>
+      {right.length > 0 && frac !== 1 && (
+        <div className="stack" style={{ gap: 8, alignItems: 'center' }}>
+          <p className="body-3 muted">{right.length > 1 ? 'Правильні відповіді' : 'Правильна відповідь'}</p>
+          <div className={s.rightList}>
+            {right.map(({ i, m }) =>
+              m.image ? (
+                <button key={i} className={s.rightThumb} onClick={() => zoom(m.image!)} aria-label="Відкрити фото">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={m.image} alt={m.text} />
+                  <span className="caption-4">{m.text || LETTERS[i]}</span>
+                </button>
+              ) : (
+                <span key={i} className="body-1">
+                  {m.text}
+                </span>
+              ),
+            )}
+          </div>
+        </div>
       )}
       {me && <p className="body-3 muted">Ти на {me.rank} місці</p>}
     </section>
