@@ -36,7 +36,8 @@ export function normalizeSlide(raw: Slide): Slide {
       ...scoring,
       options: ((r.options as unknown[]) ?? []).map(media),
       correct,
-      multiple: Boolean(r.multiple),
+      // guests always pick one option; any option marked right counts
+      multiple: false,
     };
   }
   return {
@@ -228,5 +229,5 @@ export function cleanSlide(s: Slide): Slide {
   if (s.type !== 'quiz') return s;
   const keep = s.options.map((o, i) => ({ o: { text: o.text.trim(), image: o.image }, i })).filter((x) => filled(x.o));
   const correct = keep.map((x, j) => (s.correct.includes(x.i) ? j : -1)).filter((j) => j >= 0);
-  return { ...s, options: keep.map((x) => x.o), correct: s.multiple ? correct : correct.slice(0, 1) };
+  return { ...s, options: keep.map((x) => x.o), correct, multiple: false };
 }

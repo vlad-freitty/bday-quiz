@@ -502,8 +502,8 @@ function MediaInput({ value, placeholder, onChange }: { value: Media; placeholde
 
 function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) => void }) {
   function toggleCorrect(i: number) {
-    if (!s.multiple) return onChange({ ...s, correct: [i] });
     const has = s.correct.includes(i);
+    if (has && s.correct.length === 1) return; // at least one right answer
     onChange({ ...s, correct: has ? s.correct.filter((x) => x !== i) : [...s.correct, i].sort((a, b) => a - b) });
   }
   return (
@@ -519,26 +519,13 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
       </label>
       <ImagePicker value={s.image} onChange={(image) => onChange({ ...s, image })} />
       <div className="stack" style={{ gap: 8 }}>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <Label>Варіанти · {s.multiple ? 'познач усі правильні' : 'познач правильний'} · фото через іконку</Label>
-          <div className="spacer" />
-          <label className={`row body-5 ${styles.toggle}`} style={{ gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={s.multiple}
-              onChange={(e) =>
-                onChange({ ...s, multiple: e.target.checked, correct: e.target.checked ? s.correct : s.correct.slice(0, 1) })
-              }
-            />
-            Кілька правильних
-          </label>
-        </div>
+        <Label>Варіанти · познач усі, що зараховуються · фото через іконку</Label>
         {s.options.map((o, i) => {
           const on = s.correct.includes(i);
           return (
             <div key={i} className={`row c${i}`} style={{ gap: 8 }}>
               <button
-                className={`${styles.correctBtn} ${s.multiple ? styles.square : ''} ${on ? styles.correctOn : ''}`}
+                className={`${styles.correctBtn} ${on ? styles.correctOn : ''}`}
                 onClick={() => toggleCorrect(i)}
                 aria-label={`Варіант ${i + 1} правильний`}
                 aria-pressed={on}
@@ -557,7 +544,7 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
                 onClick={() => {
                   const options = s.options.filter((_, j) => j !== i);
                   let correct = s.correct.filter((c) => c !== i).map((c) => (c > i ? c - 1 : c));
-                  if (!correct.length && !s.multiple) correct = [0];
+                  if (!correct.length) correct = [0];
                   onChange({ ...s, options, correct });
                 }}
               >
@@ -575,12 +562,9 @@ function QuizEditor({ s, onChange }: { s: QuizSlide; onChange: (s: QuizSlide) =>
             <Plus size={14} weight="bold" /> Варіант
           </button>
         )}
-        {s.multiple && (
-          <p className="body-6 muted">
-            Гість обирає кілька варіантів. Кожен зайвий варіант скасовує один правильний: 2 з 2 правильних дають 100%, 2 правильних
-            і 1 зайвий 50%.
-          </p>
-        )}
+        <p className="body-6 muted">
+          Гість обирає один варіант. Якщо правильних кілька, зараховується будь-який з позначених: можна позначити 2, 3 або всі.
+        </p>
       </div>
     </div>
   );
